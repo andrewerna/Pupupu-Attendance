@@ -1,6 +1,7 @@
+import { readPresentation } from "./presentations.js";
 import http from "node:http";
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync, mkdirSync } from "node:fs";
+import { readFileSync, mkdirSync, readdirSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -27,6 +28,8 @@ const assets = new Map(
   Object.entries({
     "/style.css": "text/css",
     "/atrium.webp": "image/webp",
+    "/locale.js": "text/javascript",
+    "/deck.js": "text/javascript",
     "/app.js": "text/javascript",
     "/": "text/html",
   }).map(([path, type]) => [
@@ -42,6 +45,31 @@ const assets = new Map(
     ],
   ]),
 );
+for (const file of ["pdf.mjs", "pdf.worker.mjs"]) {
+  assets.set("/" + file, [
+    "text/javascript",
+    readFileSync(
+      new URL("./node_modules/pdfjs-dist/build/" + file, import.meta.url),
+    ),
+  ]);
+}
+for (const [url, folder] of [
+  ["fonts", "standard_fonts"],
+  ["cmaps", "cmaps"],
+]) {
+  const dir = new URL(
+    "./node_modules/pdfjs-dist/" + folder + "/",
+    import.meta.url,
+  );
+  for (const file of readdirSync(dir).filter((f) =>
+    /\.(bcmap|ttf|pfb)$/.test(f),
+  )) {
+    assets.set("/" + url + "/" + file, [
+      "application/octet-stream",
+      readFileSync(new URL(file, dir)),
+    ]);
+  }
+}
 const digest = (v) => createHash("sha256").update(v).digest("hex");
 function csv(table) {
   return (
@@ -101,6 +129,7 @@ export function application({
     db.prepare("SELECT * FROM events WHERE lecture=? ORDER BY id DESC").all(id);
   const loginFailures = new Map();
   let qrCache = {};
+  let preparingDeck = false;
   return http.createServer(async (req, res) => {
     const send = (data, status = 200, type = "application/json") => {
       res.writeHead(status, {
@@ -126,7 +155,9 @@ export function application({
       }
       const post = req.method === "POST";
       if (!post && req.method !== "GET") fail("Method not allowed", 405);
-      const data = post ? await body(req) : {};
+      const upload =
+        post && path === "/api/lectures" && url.searchParams.has("file");
+      const data = post && !upload ? await body(req) : {};
       const now = clock();
       const sid = digest(
         /(?:^|;\s*)sid=([a-zA-Z0-9_-]+)/.exec(req.headers.cookie || "")?.[1] ??
@@ -236,6 +267,16 @@ export function application({
           canNavigate: user === "lecturer",
         });
       }
+      if (!post && path === "/api/deck") {
+        const l = get(url.searchParams.get("id"));
+        if (!l?.deck || url.searchParams.get("key") !== l.screen)
+          fail("Lecture not found", 404);
+        const file = db
+          .prepare("SELECT pdf FROM decks WHERE lecture=?")
+          .get(l.id);
+        res.setHeader("Content-Disposition", "attachment");
+        return send(file.pdf, 200, "application/pdf");
+      }
       if (!user) fail("Sign in required", 401);
       const lecturer = user === "lecturer";
       if (!lecturer && (path !== "/api/state" || post))
@@ -279,9 +320,39 @@ export function application({
       if (post && path === "/api/lectures") {
         if (all().some((l) => !ended(l, now)))
           fail("Finish the current lecture first", 409);
-        const l = lecture(data, now);
-        save(db, l);
-        record(db, l, null, null, now, "Lecture started");
+        let file,
+          settings = data;
+        if (upload) {
+          try {
+            settings = JSON.parse(url.searchParams.get("settings"));
+          } catch {
+            fail("Invalid JSON");
+          }
+          if (preparingDeck) fail("Deck preparation in progress", 409);
+          if (!settings || typeof settings !== "object") fail("Invalid JSON");
+          preparingDeck = true;
+          try {
+            file = await readPresentation(req, url.searchParams.get("file"));
+          } finally {
+            preparingDeck = false;
+          }
+          if (all().some((l) => !ended(l, clock())))
+            fail("Finish the current lecture first", 409);
+        }
+        const l = lecture(settings, clock());
+        db.exec("BEGIN IMMEDIATE");
+        try {
+          if (file) {
+            l.deck = file.meta;
+            db.prepare("INSERT INTO decks VALUES(?,?)").run(l.id, file.pdf);
+          }
+          save(db, l);
+          record(db, l, null, null, l.start, "Lecture started");
+          db.exec("COMMIT");
+        } catch (e) {
+          db.exec("ROLLBACK");
+          throw e;
+        }
         return send({ id: l.id }, 201);
       }
       const l = get(post ? data.id : url.searchParams.get("id"));
@@ -351,42 +422,66 @@ export function application({
               e.id,
             ]),
           ];
-        if (kind === "attendance")
+        if (kind === "attendance") {
+          const en = url.searchParams.get("lang") === "en";
+          const labels = en
+            ? [
+                "Lecture ID",
+                "Student ID",
+                "Student name",
+                "Check-in 1",
+                "Check-in 2",
+                "Check-in 3",
+                "Score",
+                "Result",
+              ]
+            : [
+                "ID лекции",
+                "ID студента",
+                "Имя студента",
+                "Проверка 1",
+                "Проверка 2",
+                "Проверка 3",
+                "Балл",
+                "Результат",
+              ];
+          const marks = en
+            ? {
+                qr: "QR recorded",
+                reserve: "Reserve mark",
+                review: "Pending review",
+                missed: "Missed",
+                upcoming: "Upcoming",
+                open: "Open",
+                cancelled: "Cancelled",
+              }
+            : {
+                qr: "По QR",
+                reserve: "Резервная отметка",
+                review: "На рассмотрении",
+                missed: "Пропущено",
+                upcoming: "Ожидается",
+                open: "Открыта",
+                cancelled: "Отменена",
+              };
           table = [
-            [
-              "ID лекции",
-              "ID студента",
-              "Имя студента",
-              "Проверка 1",
-              "Проверка 2",
-              "Проверка 3",
-              "Балл",
-              "Результат",
-            ],
+            labels,
             ...roster.map((r) => [
               l.id,
               r.id,
-              r.name,
-              ...r.cells.map(
-                (c) =>
-                  ({
-                    qr: "По QR",
-                    reserve: "Резервная отметка",
-                    review: "На рассмотрении",
-                    missed: "Пропущено",
-                    upcoming: "Ожидается",
-                    open: "Открыта",
-                    cancelled: "Отменена",
-                  })[c.state],
-              ),
+              en ? r.name.replace(/^Участник /, "Participant ") : r.name,
+              ...r.cells.map((c) => marks[c.state]),
               r.score?.toFixed(2),
-              r.pending
-                ? "На рассмотрении"
-                : r.status === "Final"
-                  ? "Итоговый"
-                  : "Предварительный",
+              en
+                ? r.status
+                : r.pending
+                  ? "На рассмотрении"
+                  : r.status === "Final"
+                    ? "Итоговый"
+                    : "Предварительный",
             ]),
           ];
+        }
         if (kind === "comparison")
           table = [
             [

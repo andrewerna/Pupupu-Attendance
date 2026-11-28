@@ -1,13 +1,9 @@
 services:
   - type: web
     name: pupupu-attendance
-    runtime: node
+    runtime: docker
     plan: free
-    buildCommand: npm ci --omit=dev
-    startCommand: npm start
     healthCheckPath: /api/me
     envVars:
-      - key: NODE_VERSION
-        value: "24"
       - key: LECTURER_PASSWORD
         sync: false

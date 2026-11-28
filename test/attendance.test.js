@@ -160,7 +160,7 @@ test("Shared server, rotating QR, exceptions, exports, archive and restart", asy
       state,
       reason,
     });
-  assert.equal((await fix("removed", " ")).status, 400);
+  assert.equal((await fix("reserve", "")).status, 200);
   await fix("reserve", "Card reader confirmation");
   assert.equal((await state(a)).rows[0].score, 0.25);
   assert.equal(first.lecture.checks[1].start, null);
@@ -262,4 +262,82 @@ test("Archived lectures retain their original roster and scores", () => {
   } finally {
     db.close();
   }
+});
+
+test("Slide uploads validate before creating a lecture and preserve all PDF pages", async (t) => {
+  const db = database(":memory:");
+  let now = 100000;
+  const server = application({
+    db,
+    clock: () => now,
+    lecturerPassword: "test-pw",
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((r) => server.close(r));
+    db.close();
+  });
+  const base = "http://127.0.0.1:" + server.address().port + "/api/";
+  const json = async (url, body, cookie = "") =>
+    fetch(base + url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify(body),
+    });
+  const login = await json("login", { user: "lecturer", password: "test-pw" });
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const upload = (file, bytes, session = cookie) =>
+    fetch(
+      base +
+        "lectures?" +
+        new URLSearchParams({ file, settings: JSON.stringify(setup) }),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          Cookie: session,
+        },
+        body: bytes,
+      },
+    );
+  const { PDFDocument } = await import("pdf-lib");
+  const document = await PDFDocument.create();
+  for (let i = 0; i < 5; i++) document.addPage().drawText("Slide " + (i + 1));
+  const pdf = await document.save();
+  assert.equal((await upload("deck.pdf", pdf, "")).status, 401);
+  assert.equal((await upload("deck.exe", pdf)).status, 400);
+  assert.equal((await upload("deck.pdf", "broken")).status, 400);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM lectures").get().n, 0);
+  const created = await upload("deck.pdf", pdf);
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  const l = JSON.parse(
+    db.prepare("SELECT data FROM lectures WHERE id=?").get(id).data,
+  );
+  assert.deepEqual(l.deck, { count: 5, name: "deck.pdf" });
+  assert.equal((await fetch(base + "deck?id=" + id)).status, 404);
+  const slides = await fetch(base + "deck?id=" + id + "&key=" + l.screen);
+  assert.deepEqual(new Uint8Array(await slides.arrayBuffer()), pdf);
+  now = l.start + l.window * 1000;
+  for (let revision = 0; revision < 3; revision++)
+    await json("slide", { id, revision, direction: 1 }, cookie);
+  now = l.midTarget;
+  await json("slide", { id, revision: 3, direction: 1 }, cookie);
+  const screen = async () =>
+    (await fetch(base + "screen?id=" + id + "&key=" + l.screen)).json();
+  assert.ok((await screen()).qr);
+  now += l.window * 1000;
+  const resumed = await screen();
+  assert.equal(resumed.qr, null);
+  assert.equal(resumed.lecture.slide, 4);
+  await json(
+    "correct",
+    { id, n: 1, student: "student01", state: "reserve" },
+    cookie,
+  );
+  const event = db
+    .prepare("SELECT manual, reason FROM events WHERE participant='student01'")
+    .get();
+  assert.equal(event.manual, 1);
+  assert.equal(event.reason, "");
 });

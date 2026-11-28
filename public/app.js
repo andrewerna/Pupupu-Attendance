@@ -1,3 +1,11 @@
+import {
+  t,
+  language,
+  setLanguage,
+  localizeStatus,
+  errorText,
+} from "./locale.js";
+import { showPage } from "./deck.js";
 const app = document.querySelector("#app"),
   dialog = document.querySelector("#dialog");
 const clean = (v) =>
@@ -8,7 +16,11 @@ const clean = (v) =>
         c
       ],
   );
-const names = ["В начале лекции", "В середине лекции", "В конце лекции"];
+const checkNames = () => [
+  t("В начале лекции"),
+  t("В середине лекции"),
+  t("В конце лекции"),
+];
 const icons = {
   arrow: "M5 12h14m-6-6 6 6-6 6",
   plus: "M12 5v14M5 12h14",
@@ -44,80 +56,13 @@ const btn = (action, title, s = "", ico = "", value = "") =>
   "</button>";
 const brand =
   '<span class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Pupupu</strong><span class="product-name">Attendance</span></span>';
-const messages = {
-  Open: "Открыта",
-  Closed: "Закрыта",
-  Upcoming: "Ожидается",
-  Cancelled: "Отменена",
-  Provisional: "Предварительно",
-  Final: "Итог",
-  "Pending review": "На рассмотрении",
-  pass: "успешно",
-  fail: "отказ",
-  unavailable: "недоступна",
-  "Lecture started": "Начало лекции",
-  Recorded: "Отметка сохранена",
-  Rejected: "Отказ",
-  finish: "Завершение лекции",
-  network: "Настройка сети",
-  open: "Открытие регистрации",
-  close: "Закрытие регистрации",
-  cancel: "Отмена проверки",
-  reschedule: "Перенос проверки",
-  Enabled: "Включено",
-  Disabled: "Отключено",
-  unmarked: "Нет отметки",
-  qr: "Отметка по QR",
-  reserve: "Резервная отметка",
-  review: "На рассмотрении",
-  removed: "Отметка снята",
-  "Outside lecture roster": "Ваш аккаунт отсутствует в журнале этой лекции",
-  "Invalid QR code": "Недействительный QR-код",
-  "Student sign-in required": "Требуется вход студента",
-  "Check-in window closed": "Регистрация закрыта",
-  "QR code expired": "Срок действия QR-кода истёк",
-  "Already checked in": "Вы уже отметились",
-  "Network verification required": "Требуется проверка сети",
-  "Technical issue — pending review":
-    "Технический сбой — отметка на рассмотрении",
-  "Incorrect demo ID or password": "Неверный логин или пароль",
-  "Too many attempts. Try again in a minute.":
-    "Слишком много попыток. Попробуйте через минуту.",
-  "Invalid presentation link": "Ссылка на экран проектора недействительна",
-  "Sign in required": "Войдите в кабинет",
-  "Lecturer access required": "Требуется доступ преподавателя",
-  "Lecture not found": "Лекция не найдена",
-  "Finish the current lecture first": "Сначала завершите текущую лекцию",
-  "Lecture has ended": "Лекция завершена",
-  "Allow time for three windows and the warning":
-    "Увеличьте длительность лекции или сократите окна и время предупреждения",
-  "Only upcoming checks can be changed":
-    "Можно изменить только предстоящую проверку",
-  "Window extends beyond the lecture": "Проверка заканчивается после лекции",
-  "Finish or cancel earlier checks first":
-    "Сначала завершите или отмените предыдущие проверки",
-  "Window overlaps a later check": "Окно пересекается со следующей проверкой",
-  "Enter a correction reason": "Укажите причину исправления (до 400 символов)",
-  "Invalid QR interval":
-    "Интервал обновления QR должен помещаться в окно регистрации",
-  "Failed to fetch": "Нет связи с сервером",
-};
-const ru = (value) =>
-  Object.hasOwn(messages, value) ? messages[value] : value;
-function errorText(value) {
-  if (value && /[а-яё]/i.test(value)) return value;
-  return (
-    messages[value] ||
-    "Не удалось выполнить действие. Проверьте параметры и повторите попытку."
-  );
-}
 function eventText(value) {
   const delay = /^Delay (\d+) seconds$/.exec(value);
   return delay
-    ? "Перенос на " + delay[1] + " с"
+    ? t("Перенос на") + " " + delay[1] + (" " + t("с"))
     : value
         .split(" → ")
-        .map((part) => part.split(" · ").map(ru).join(" · "))
+        .map((part) => part.split(" · ").map(localizeStatus).join(" · "))
         .join(" → ");
 }
 const courses = [
@@ -127,7 +72,10 @@ const courses = [
 ];
 function duration(seconds) {
   return seconds % 60
-    ? Math.floor(seconds / 60) + " мин " + (seconds % 60) + " с"
+    ? Math.floor(seconds / 60) +
+        (" " + t("мин") + " ") +
+        (seconds % 60) +
+        (" " + t("с"))
     : Math.floor(seconds / 3600) +
         ":" +
         String(Math.floor(seconds / 60) % 60).padStart(2, "0");
@@ -137,13 +85,16 @@ const pill = (s, color = "") =>
 const time = (t) =>
   t == null
     ? "—"
-    : new Date(t).toLocaleTimeString("ru-RU", {
+    : new Date(t).toLocaleTimeString(language() === "en" ? "en-GB" : "ru-RU", {
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
       });
 const date = (t) =>
-  new Date(t).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+  new Date(t).toLocaleDateString(language() === "en" ? "en-GB" : "ru-RU", {
+    day: "numeric",
+    month: "short",
+  });
 const clock = (ms) => {
   const sec = Math.max(0, Math.ceil(ms / 1000));
   return (
@@ -191,16 +142,34 @@ async function api(path, data) {
   });
   const out = await response.json();
   if (!response.ok && !(path === "scan" && out.result))
-    throw Object.assign(new Error(errorText(out.error)), {
+    throw Object.assign(new Error(out.error), {
       status: response.status,
     });
   return out;
 }
+const languageButtons = () =>
+  '<div class="language" role="group" aria-label="' +
+  t("Язык") +
+  '">' +
+  ["ru", "en"]
+    .map(
+      (code) =>
+        '<button type="button" data-action="language" data-value="' +
+        code +
+        '" aria-pressed="' +
+        (code === language()) +
+        '">' +
+        code.toUpperCase() +
+        "</button>",
+    )
+    .join("") +
+  "</div>";
 const top = (right = "", navigation = "") =>
   '<header class="top">' +
   brand +
   navigation +
   "<aside>" +
+  languageButtons() +
   right +
   "</aside></header>";
 function login() {
@@ -209,7 +178,12 @@ function login() {
   app.innerHTML =
     '<main class="signin-wrap"><section class="auth">' +
     brand +
-    '<h1>Вход в личный кабинет</h1><div class="segment" role="group" aria-label="Роль пользователя">' +
+    languageButtons() +
+    ("<h1>" +
+      t("Вход в личный кабинет") +
+      '</h1><div class="segment" role="group" aria-label="' +
+      t("Роль пользователя") +
+      '">') +
     ["Lecturer", "Student"]
       .map(
         (r) =>
@@ -220,11 +194,11 @@ function login() {
           '" class="' +
           (role === r ? "selected" : "") +
           '">' +
-          (r === "Lecturer" ? "Преподаватель" : "Студент") +
+          (r === "Lecturer" ? t("Преподаватель") : t("Студент")) +
           "</button>",
       )
       .join("") +
-    `</div><form id="login"><label class="field">Тестовый аккаунт` +
+    ('</div><form id="login"><label class="field">' + t("Тестовый аккаунт")) +
     (isL
       ? '<input name="user" value="lecturer" readonly>'
       : '<select name="user">' +
@@ -233,22 +207,38 @@ function login() {
           (_, i) => "<option>student" + pad(i + 1) + "</option>",
         ).join("") +
         "</select>") +
-    `</label><label class="field">Пароль<input name="password" type="password" required autocomplete="current-password" value="` +
+    ('</label><label class="field">' +
+      t("Пароль") +
+      '<input name="password" type="password" required autocomplete="current-password" value="') +
     (isL ? (demoLecturer ? "LecturerDemo24" : "") : "StudentDemo24") +
-    `"></label><p class="error" role="alert"></p><button class="btn primary">Войти ` +
+    ('"></label><p class="error" role="alert"></p><button class="btn primary">' +
+      t("Войти") +
+      " ") +
     icon("arrow") +
-    `</button></form><small>Демонстрационные аккаунты. Вход через университетскую систему ВШЭ пока не подключён.</small></section></main>`;
+    ("</button></form><small>" +
+      t(
+        "Демонстрационные аккаунты. Вход через университетскую систему ВШЭ пока не подключен.",
+      ) +
+      "</small></section></main>");
 }
 const header = () =>
   top(
     '<span class="avatar">' +
-      (user === "lecturer" ? "ПР" : "СТ") +
+      (user === "lecturer" ? t("ПР") : t("СТ")) +
       '</span><span class="identity">' +
-      clean(user === "lecturer" ? "Преподаватель" : user) +
+      clean(user === "lecturer" ? t("Преподаватель") : user) +
       "</span>" +
-      btn("logout", "Выйти", "small", "logout"),
+      btn("logout", t("Выйти"), "small", "logout"),
     user === "lecturer" && st
-      ? '<nav aria-label="Разделы кабинета"><a href="#overview">Лекция</a><a href="#schedule">Проверки</a><a href="#register">Журнал</a></nav>'
+      ? '<nav aria-label="' +
+          t("Разделы кабинета") +
+          '"><a href="#overview">' +
+          t("Лекция") +
+          '</a><a href="#schedule">' +
+          t("Проверки") +
+          '</a><a href="#register">' +
+          t("Журнал") +
+          "</a></nav>"
       : "",
   );
 const field = (title, name, value, type = "text", extra = "") =>
@@ -293,7 +283,7 @@ function modal(title, content, submit, kind) {
     "</h2>" +
     content +
     '<p role="alert" class="error"></p><div class="actions">' +
-    btn("dismiss", "Отмена") +
+    btn("dismiss", t("Отмена")) +
     '<button class="btn primary">' +
     submit +
     "</button></div></form>";
@@ -301,43 +291,60 @@ function modal(title, content, submit, kind) {
 }
 function newLecture() {
   modal(
-    "Начать лекцию",
+    t("Начать лекцию"),
     select(
-      "Дисциплина",
+      t("Дисциплина"),
       "course",
       courses.map((c) => [c, c]),
     ) +
-      '<p class="foot">Продолжительность лекции: <strong id="duration-label">1:20</strong></p><details><summary>Служебные настройки</summary><label class="field"><span><input type="checkbox" name="demo"> Ускоренная демонстрация (90 секунд)</span></label></details>',
-    "Начать лекцию",
+      ('<label class="field">' +
+        t("Презентация (PDF или PPTX)") +
+        '<span class="file-picker"><span class="btn">' +
+        t("Выбрать файл") +
+        '</span> <span id="file-name">' +
+        t("Файл не выбран") +
+        '</span><input type="file" name="deck" accept=".pdf,.pptx" aria-label="' +
+        t("Презентация") +
+        '"></span></label><small>' +
+        t("До 12 МБ и 150 страниц. Без файла используются учебные слайды.") +
+        "</small>") +
+      ('<p class="foot">' +
+        t("Продолжительность лекции:") +
+        ' <strong id="duration-label">1:20</strong></p><details><summary>' +
+        t("Служебные настройки") +
+        '</summary><label class="field"><span><input type="checkbox" name="demo"> ' +
+        t("Ускоренная демонстрация (90 секунд)") +
+        "</span></label></details>"),
+    t("Начать лекцию"),
     "create",
   );
 }
-const stateNames = {
-  qr: "Отметка по QR",
-  reserve: "Резервная отметка",
-  review: "На рассмотрении",
-  missed: "Пропущено",
-  upcoming: "Предстоит",
-  open: "Открыта",
-  cancelled: "Отменена",
-};
+const stateNames = () => ({
+  qr: t("Отметка по QR"),
+  reserve: t("Резервная отметка"),
+  review: t("На рассмотрении"),
+  missed: t("Пропущено"),
+  upcoming: t("Предстоит"),
+  open: t("Открыта"),
+  cancelled: t("Отменена"),
+});
 function mark(c) {
   const good = ["qr", "reserve"].includes(c.state);
   return (
     '<span title="' +
-    stateNames[c.state] +
+    stateNames()[c.state] +
     '" aria-label="' +
-    stateNames[c.state] +
+    stateNames()[c.state] +
     '" class="mark ' +
     (good ? "good" : c.state === "review" ? "review" : "") +
     '">' +
     ({
       qr: "✓",
-      reserve: "✓ Р",
+      reserve: t("✓ Р"),
       missed: "×",
-      open: "Открыта",
+      open: t("Открыта"),
       upcoming: "…",
-      review: "На проверке",
+      review: t("На проверке"),
       cancelled: "—",
     }[c.state] ?? "—") +
     "</span>"
@@ -364,7 +371,11 @@ function dashboard() {
   const controls = l && !l.ended;
   const archive =
     lectures.length > 1
-      ? '<label class="inline userbox"><small>Лекция</small><select aria-label="Выбрать лекцию" id="archive">' +
+      ? '<label class="inline userbox"><small>' +
+        t("Лекция") +
+        '</small><select aria-label="' +
+        t("Выбрать лекцию") +
+        '" id="archive">' +
         lectures
           .map(
             (a) =>
@@ -384,11 +395,15 @@ function dashboard() {
         "</select></label>"
       : "";
   const title =
-    '<div class="pagehead spread"><div><div class="eyebrow">Кабинет преподавателя</div><h1>Учёт посещаемости</h1></div><div class="actions">' +
+    '<div class="pagehead spread"><div><div class="eyebrow">' +
+    t("Кабинет преподавателя") +
+    "</div><h1>" +
+    t("Учет посещаемости") +
+    '</h1></div><div class="actions">' +
     archive +
     (!controls
-      ? btn("create", "Новая лекция", "primary", "plus")
-      : btn("finish", "Завершить лекцию")) +
+      ? btn("create", t("Новая лекция"), "primary", "plus")
+      : btn("finish", t("Завершить лекцию"))) +
     "</div></div>";
   const presentation = l
     ? '<a class="btn" target="_blank" rel="noopener" href="/screen?id=' +
@@ -397,73 +412,81 @@ function dashboard() {
       st.screen +
       '">' +
       icon("screen") +
-      "Экран проектора</a>"
+      (t("Экран проектора") + "</a>")
     : "";
   const hero =
     '<section class="hero">' +
     '<div><div class="eyebrow">' +
-    (l?.demo ? "Демонстрационная лекция" : "Лекция") +
+    (l?.demo ? t("Демонстрационная лекция") : t("Лекция")) +
     "</div><h2>" +
-    clean(l?.course ?? "Лекция не начата") +
+    clean(l?.course ?? t("Лекция не начата")) +
     "</h2><p>" +
     clean(
       l
-        ? date(l.start) + " в " + time(l.start) + " · " + duration(l.duration)
-        : "Начните лекцию, чтобы открыть регистрацию.",
+        ? date(l.start) +
+            (" " + t("в") + " ") +
+            time(l.start) +
+            " · " +
+            duration(l.duration)
+        : t("Начните лекцию, чтобы открыть регистрацию."),
     ) +
     "</p></div>" +
     presentation +
     "</section>";
   const stats =
     '<section class="stats">' +
-    stat("Всего студентов", st.students.length, "users") +
+    stat(t("Всего студентов"), st.students.length, "users") +
     stat(
-      "Отметились",
+      t("Отметились"),
       rows.filter((r) => (open >= 0 ? r.flags[open] : r.flags.some(Boolean)))
         .length,
       "check",
     ) +
     stat(
-      "Текущая проверка",
+      t("Текущая проверка"),
       open >= 0 ? pad(open + 1) + " / 03" : "— / 03",
       "layers",
     ) +
     stat(
-      "Статус лекции",
-      l ? (l.ended ? "Завершена" : "Идёт лекция") : "Ожидание",
+      t("Статус лекции"),
+      l ? (l.ended ? t("Завершена") : t("Идет лекция")) : t("Ожидание"),
       "clock",
     ) +
     "</section>";
   const checks =
-    '<section id="schedule" class="panel"><div class="panelhead spread"><h2>Расписание проверок</h2>' +
+    '<section id="schedule" class="panel"><div class="panelhead spread"><h2>' +
+    t("Расписание проверок") +
+    "</h2>" +
     '</div><div class="checks">' +
-    names
+    checkNames()
       .map((name, i) => {
         const c = l?.checks[i],
           s = c?.state ?? "Upcoming";
         const tools =
           controls && (s === "Open" || (!l.automatic && s === "Upcoming"))
-            ? btn("check", "Управление", "small", "", i + 1)
+            ? btn("check", t("Управление"), "small", "", i + 1)
             : "";
         return (
           '<div class="check ' +
           (s === "Open" ? "active" : "") +
-          '"><div class="spread"><span class="eyebrow">Проверка ' +
+          ('"><div class="spread"><span class="eyebrow">' +
+            t("Проверка") +
+            " ") +
           pad(i + 1) +
           "</span>" +
-          pill(ru(s), s === "Open" ? "green" : "") +
+          pill(localizeStatus(s), s === "Open" ? "green" : "") +
           "</div><h3>" +
           name +
           "</h3><small>" +
           (s === "Open"
-            ? clock(c.end - now) + " осталось"
+            ? clock(c.end - now) + (" " + t("осталось"))
             : c?.start != null
               ? time(c.start)
               : i === 1 && l?.midReady
-                ? "При следующем перелистывании"
+                ? t("При следующем перелистывании")
                 : i === 1 && l?.midWarning
-                  ? "Скоро начнётся проверка"
-                  : "Ожидается") +
+                  ? t("Скоро начнется проверка")
+                  : t("Ожидается")) +
           '</small><div class="actions">' +
           tools +
           "</div></div>"
@@ -474,14 +497,10 @@ function dashboard() {
     (l
       ? '<div class="network spread"><span>' +
         icon("wifi") +
-        " &nbsp; Имитация проверки Wi-Fi ВШЭ · " +
-        clean(
-          l.network
-            ? "Включена / " + ru(l.simulation)
-            : "Ограничение отключено",
-        ) +
+        (" &nbsp; " + t("Wi-Fi ВШЭ (демо) ·") + " ") +
+        clean(l.network ? t("Включено") : t("Отключено")) +
         "</span>" +
-        (controls ? btn("network", "Настроить", "small") : "") +
+        (controls ? btn("network", t("Настроить"), "small") : "") +
         "</div>"
       : "") +
     "</section>";
@@ -491,47 +510,59 @@ function dashboard() {
         ...s,
         cells: Array(3).fill({ state: "upcoming" }),
         score: null,
-        status: "Ожидание лекции",
+        status: t("Ожидание лекции"),
       }));
+  const displayName = (r) =>
+    r.name.replace(/^(?:Participant|Участник) /, t("Участник") + " ");
   const filtered = register.filter(
     (r) =>
       (showAll || search.trim() || r.cells.some((c) => c.at != null)) &&
-      (r.id + " " + r.name).toLowerCase().includes(search.trim().toLowerCase()),
+      (r.id + " " + displayName(r))
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
   );
   const exp = (kind) =>
     '<a class="btn small" download href="/api/export?kind=' +
     kind +
+    "&amp;lang=" +
+    language() +
     "&amp;id=" +
     l.id +
     '">' +
     icon("download") +
     {
-      attendance: "Скачать журнал посещаемости",
-      comparison: "Сравнение CSV",
-      events: "События CSV",
+      attendance: t("Скачать журнал посещаемости"),
+      comparison: t("Сравнение CSV"),
+      events: t("События CSV"),
     }[kind] +
     "</a>";
   const ledger =
-    '<div class="panelhead spread"><h2>Журнал посещаемости</h2><div class="actions">' +
+    '<div class="panelhead spread"><h2>' +
+    t("Журнал посещаемости") +
+    '</h2><div class="actions">' +
     btn(
       "filter",
-      showAll ? "Показать только активных" : "Показать всех",
+      showAll ? t("Показать только активных") : t("Показать всех"),
       "small",
     ) +
     (l ? exp("attendance") : "") +
-    '</div></div><div class="roster-tools"><input id="roster-search" aria-label="Поиск по имени или ID" placeholder="Поиск по имени или ID" value="' +
+    ('</div></div><div class="roster-tools"><input id="roster-search" aria-label="' +
+      t("Поиск по имени или ID") +
+      '" placeholder="' +
+      t("Поиск по имени или ID") +
+      '" value="') +
     clean(search) +
     '"><small>' +
-    (l?.ended ? "Итоговые баллы" : "Предварительные баллы") +
+    (l?.ended ? t("Итоговые баллы") : t("Предварительные баллы")) +
     '</small></div><div class="scroll roster-table"><table><thead><tr>' +
     [
-      "ID студента",
-      "Имя студента",
-      "Проверка 1",
-      "Проверка 2",
-      "Проверка 3",
-      "Балл",
-      "Действия",
+      t("ID студента"),
+      t("Имя студента"),
+      t("Проверка 1"),
+      t("Проверка 2"),
+      t("Проверка 3"),
+      t("Балл"),
+      t("Действия"),
     ]
       .map((t) => "<th>" + t + "</th>")
       .join("") +
@@ -542,28 +573,48 @@ function dashboard() {
           "<tr><td>" +
           r.id +
           "</td><td>" +
-          clean(r.name.replace(/^Participant /, "Участник ")) +
+          clean(displayName(r)) +
           "</td>" +
           r.cells.map((c) => "<td>" + mark(c) + "</td>").join("") +
           "<td><b>" +
           (r.score?.toFixed(2) ?? "—") +
           "</b> " +
-          (r.pending ? pill("На рассмотрении", "amber") : "") +
+          (r.pending ? pill(t("На рассмотрении"), "amber") : "") +
           "</td><td>" +
-          (l ? btn("correct", "Исправить", "small", "edit", r.id) : "—") +
+          (l ? btn("correct", t("Исправить"), "small", "edit", r.id) : "—") +
           "</td></tr>",
       )
       .join("") +
     (!filtered.length
-      ? '<tr><td colspan="7">Участники не найдены.</td></tr>'
+      ? '<tr><td colspan="7">' + t("Участники не найдены.") + "</td></tr>"
       : "") +
-    '</tbody></table></div><div class="legend">✓ По QR &nbsp; · &nbsp; ✓ Р Резервная отметка &nbsp; · &nbsp; … Предстоит &nbsp; · &nbsp; × Пропущено</div>';
+    ('</tbody></table></div><div class="legend">' +
+      t("✓ По QR") +
+      " &nbsp; · &nbsp; " +
+      t("✓ Р Резервная отметка") +
+      " &nbsp; · &nbsp; " +
+      t("… Предстоит") +
+      " &nbsp; · &nbsp; " +
+      t("× Пропущено") +
+      "</div>");
   const events =
-    '<div class="panelhead spread"><h2>История событий</h2>' +
+    '<div class="panelhead spread"><h2>' +
+    t("История событий") +
+    "</h2>" +
     (l ? exp("events") + exp("comparison") : "") +
     "</div>" +
     (st.events.length
-      ? '<div class="scroll"><table><thead><tr><th>Время сервера</th><th>Участник</th><th>Проверка</th><th>Событие</th><th>Причина</th></tr></thead><tbody>' +
+      ? '<div class="scroll"><table><thead><tr><th>' +
+        t("Время сервера") +
+        "</th><th>" +
+        t("Участник") +
+        "</th><th>" +
+        t("Проверка") +
+        "</th><th>" +
+        t("Событие") +
+        "</th><th>" +
+        t("Причина") +
+        "</th></tr></thead><tbody>" +
         st.events
           .map(
             (e) =>
@@ -585,7 +636,7 @@ function dashboard() {
           )
           .join("") +
         "</tbody></table></div>"
-      : '<p class="empty">Событий пока нет.</p>');
+      : '<p class="empty">' + t("Событий пока нет.") + "</p>");
   app.innerHTML =
     header() +
     '<main class="wrap" id="overview">' +
@@ -598,7 +649,7 @@ function dashboard() {
     ledger +
     '</section><details class="panel" id="technical" ' +
     (logOpen ? "open" : "") +
-    '><summary class="pad">Технический журнал</summary>' +
+    ('><summary class="pad">' + t("Технический журнал") + "</summary>") +
     events +
     "</details></main>";
 }
@@ -612,41 +663,54 @@ function student() {
       '"><b>' +
       clean(
         success
-          ? "Проверка " + scanResult.n + " из 3: отметка сохранена."
-          : ru(scanResult.result),
+          ? t("Проверка") +
+              " " +
+              scanResult.n +
+              (" " + t("из 3: отметка сохранена."))
+          : localizeStatus(scanResult.result),
       ) +
       "</b>" +
-      (success ? "<p>Время отметки: " + time(scanResult.at) + "</p>" : "") +
-      (retryScan ? btn("retry", "Повторить регистрацию", "small") : "") +
+      (success
+        ? "<p>" + t("Время отметки:") + " " + time(scanResult.at) + "</p>"
+        : "") +
+      (retryScan ? btn("retry", t("Повторить регистрацию"), "small") : "") +
       "</div>"
     : "";
   app.innerHTML =
     header() +
-    '<main class="center"><div class="pagehead"><div class="eyebrow">Кабинет студента · ' +
+    ('<main class="center"><div class="pagehead"><div class="eyebrow">' +
+      t("Кабинет студента ·") +
+      " ") +
     clean(user) +
-    "</div><h1>Моя посещаемость</h1></div>" +
+    ("</div><h1>" + t("Моя посещаемость") + "</h1></div>") +
     result +
     (l?.midWarning
-      ? '<p class="warning">Скоро промежуточная проверка. Приготовьте телефон.</p>'
+      ? '<p class="warning">' +
+        t("Скоро промежуточная проверка. Приготовьте телефон.") +
+        "</p>"
       : "") +
     (l
       ? '<section class="hero">' +
         '<div><div class="eyebrow">' +
-        (l.demo ? "Демонстрация" : "Обычная лекция") +
+        t("Лекция") +
         "</div><h2>" +
         clean(l.course) +
         "</h2><p>" +
         date(l.start) +
-        '</p></div></section><section class="panel pad"><div class="spread"><h2>Мои отметки</h2>' +
-        pill(ru(r.status), r.pending ? "amber" : "blue") +
+        ('</p></div></section><section class="panel pad"><div class="spread"><h2>' +
+          t("Мои отметки") +
+          "</h2>") +
+        pill(localizeStatus(r.status), r.pending ? "amber" : "blue") +
         '</div><div class="studentcells">' +
         r.cells
           .map(
             (c, i) =>
-              "<div><small>Проверка " +
+              "<div><small>" +
+              t("Проверка") +
+              " " +
               pad(i + 1) +
               "</small><strong>" +
-              stateNames[c.state] +
+              stateNames()[c.state] +
               "</strong>" +
               (c.at ? "<small>" + time(c.at) + "</small>" : "") +
               "</div>",
@@ -654,20 +718,26 @@ function student() {
           .join("") +
         "</div><small>" +
         (r.pending
-          ? "Статус оценки"
+          ? t("Статус оценки")
           : r.status === "Final"
-            ? "Итоговый балл"
-            : "Предварительный балл") +
+            ? t("Итоговый балл")
+            : t("Предварительный балл")) +
         '</small><div class="score">' +
-        (r.score?.toFixed(2) ?? "На рассмотрении") +
+        (r.score?.toFixed(2) ?? t("На рассмотрении")) +
         '</div><p class="muted">' +
         (r.pending
-          ? "Преподаватель проверит отметку."
+          ? t("Преподаватель проверит отметку.")
           : l.ended
-            ? "Все проверки завершены."
-            : "Когда откроется регистрация, отсканируйте QR-код камерой телефона.") +
+            ? t("Все проверки завершены.")
+            : t(
+                "Когда откроется регистрация, отсканируйте QR-код камерой телефона.",
+              )) +
         "</p></section>"
-      : '<section class="panel pad"><h2>Ожидание лекции</h2><p class="muted">Здесь появятся отметки после начала лекции.</p></section>') +
+      : '<section class="panel pad"><h2>' +
+        t("Ожидание лекции") +
+        '</h2><p class="muted">' +
+        t("Здесь появятся отметки после начала лекции.") +
+        "</p></section>") +
     "</main>";
 }
 function projector() {
@@ -675,64 +745,80 @@ function projector() {
     i = l.checks.findIndex((c) => c.state === "Open");
   const slides = [
     [
-      "Стратегия инноваций",
-      "Как проверить, что идея работает?",
-      "Проверьте ключевое предположение с помощью небольшого эксперимента.",
+      t("Стратегия инноваций"),
+      t("Как проверить, что идея работает?"),
+      t("Проверьте ключевое предположение с помощью небольшого эксперимента."),
     ],
     [
-      "Планирование эксперимента",
-      "Что будем наблюдать?",
-      "Определите ожидаемое поведение до начала сбора данных.",
+      t("Планирование эксперимента"),
+      t("Что будем наблюдать?"),
+      t("Определите ожидаемое поведение до начала сбора данных."),
     ],
     [
-      "Анализ результатов",
-      "Сравните результаты",
-      "Сопоставьте подходы на одних и тех же наблюдениях и выберите следующий эксперимент.",
+      t("Анализ результатов"),
+      t("Сравните результаты"),
+      t(
+        "Сопоставьте подходы на одних и тех же наблюдениях и выберите следующий эксперимент.",
+      ),
     ],
   ];
-  const [topic, title, body] = slides[l.slide];
+  const [topic, title, body] = slides[l.deck ? 0 : l.slide];
   app.innerHTML =
     '<main class="project">' +
-    top(btn("fullscreen", "На весь экран", "small", "expand")) +
+    top(btn("fullscreen", t("На весь экран"), "small", "expand")) +
     (l.midWarning
       ? '<p class="warning">' +
         (l.midReady
-          ? "Проверка готова. Перелистните слайд для регистрации."
-          : "Скоро промежуточная проверка. Приготовьте телефон.") +
+          ? t("Проверка готова. Перелистните слайд для регистрации.")
+          : t("Скоро промежуточная проверка. Приготовьте телефон.")) +
         "</p>"
       : "") +
-    '<section class="slide"><p>' +
-    topic +
-    "</p><h1>" +
-    title +
-    "</h1><p>" +
-    body +
-    "</p>" +
+    (l.deck
+      ? '<section class="slide uploaded"><div class="pdf-page"></div>'
+      : '<section class="slide"><p>' +
+        topic +
+        "</p><h1>" +
+        title +
+        "</h1><p>" +
+        body +
+        "</p>") +
     (qr
       ? '<div class="qrpanel"><img src="' +
         qr +
-        '" alt="QR-код для регистрации"><div>' +
-        pill("Регистрация открыта", "green") +
-        "<h2>Проверка " +
+        ('" alt="' + t("QR-код для регистрации") + '"><div>') +
+        pill(t("Регистрация открыта"), "green") +
+        ("<h2>" + t("Проверка") + " ") +
         (i + 1) +
-        ' из 3</h2><p>Отсканируйте код камерой телефона.</p><div class="clock">' +
+        (" " +
+          t("из 3") +
+          "</h2><p>" +
+          t("Отсканируйте код камерой телефона.") +
+          '</p><div class="clock">') +
         clock(l.checks[i].end - now) +
-        "</div><small>До закрытия · Обновление кода каждые " +
-        l.interval +
-        " с</small></div></div>"
+        "</div></div></div>"
       : "") +
     '</section><footer class="slidefoot spread"><strong>' +
     clean(l.course) +
+    (l.deck ? " · " + clean(l.deck.name) : "") +
     '</strong><div class="inline">' +
-    (l.ended ? pill("Лекция завершена") : "") +
-    " Слайд " +
+    (l.ended ? pill(t("Лекция завершена")) : "") +
+    (" " + t("Слайд") + " ") +
     (l.slide + 1) +
-    " / 3 " +
+    " / " +
+    (l.deck?.count ?? 3) +
+    " " +
     (st.canNavigate && !qr && !l.ended
-      ? btn("slide", "Назад", "small", "", "-1") +
-        btn("slide", "Далее", "small", "", "1")
+      ? btn("slide", t("Назад"), "small", "", "-1") +
+        btn("slide", t("Далее"), "small", "", "1")
       : "") +
     "</div></footer></main>";
+  if (l.deck && !qr)
+    showPage(
+      app.querySelector(".pdf-page"),
+      "/api/deck?" + params,
+      l.slide,
+      t,
+    ).catch(problem);
 }
 async function navigateSlide(direction) {
   if (!screen || !st?.canNavigate || st.qr || st.lecture.ended) return;
@@ -803,7 +889,7 @@ async function refresh() {
       const timer = app.querySelector(".check.active small");
       const open = next.lecture?.checks?.find((c) => c.state === "Open");
       if (timer && open)
-        timer.textContent = clock(open.end - now) + " осталось";
+        timer.textContent = clock(open.end - now) + (" " + t("осталось"));
       return;
     }
     lastView = signature;
@@ -824,8 +910,9 @@ async function scan() {
     scanCode = "";
   } catch {
     scanResult = {
-      result:
+      result: t(
         "Нет связи. Повторите попытку после подключения или попросите преподавателя поставить резервную отметку.",
+      ),
     };
     retryScan = true;
   }
@@ -837,8 +924,8 @@ function problem(err) {
     return;
   }
   const message = err.status
-    ? err.message
-    : "Связь прервана. Повторное подключение…";
+    ? errorText(err.message)
+    : t("Связь прервана. Повторное подключение…");
   if (screen || !st) {
     app.innerHTML =
       top() +
@@ -863,7 +950,11 @@ async function start() {
       if (scanCode && user === "lecturer") {
         app.innerHTML =
           header() +
-          '<main class="center"><h2>Требуется вход студента</h2><p>Выйдите и выберите аккаунт студента для регистрации.</p></main>';
+          ('<main class="center"><h2>' +
+            t("Требуется вход студента") +
+            "</h2><p>" +
+            t("Выйдите и выберите аккаунт студента для регистрации.") +
+            "</p></main>");
         return;
       }
       if (scanCode) await scan();
@@ -896,7 +987,7 @@ async function poll() {
 document.addEventListener("input", (e) => {
   if (e.target.name === "demo")
     document.querySelector("#duration-label").textContent = e.target.checked
-      ? "1 мин 30 с"
+      ? t("1 мин 30 с")
       : "1:20";
   if (e.target.id === "roster-search") {
     search = e.target.value;
@@ -904,6 +995,11 @@ document.addEventListener("input", (e) => {
   }
 });
 document.addEventListener("change", (e) => {
+  if (e.target.name === "deck")
+    document.querySelector("#file-name").textContent =
+      e.target.files[0]?.name || t("Файл не выбран");
+  if (e.target.name === "network" && e.target.value === "on")
+    e.target.form.elements.simulation.value = "pass";
   if (e.target.id === "archive") {
     selected = e.target.value;
     revision++;
@@ -917,6 +1013,13 @@ document.addEventListener("click", async (e) => {
     v = el.dataset.value,
     l = st?.lecture;
   try {
+    if (a === "language") {
+      setLanguage(v);
+      if (st && (screen || user)) render();
+      else if (screen) await refresh();
+      else if (!user) login();
+      return;
+    }
     if (a === "role") {
       role = v;
       login();
@@ -938,88 +1041,99 @@ document.addEventListener("click", async (e) => {
     if (a === "create") newLecture();
     if (a === "finish")
       modal(
-        "Завершить лекцию?",
-        '<p class="foot">Окна регистрации закроются. Вы сможете исправить отдельные отметки после завершения лекции.</p>',
-        "Завершить лекцию",
+        t("Завершить лекцию?"),
+        '<p class="foot">' +
+          t(
+            "Окна регистрации закроются. Вы сможете исправить отдельные отметки после завершения лекции.",
+          ) +
+          "</p>",
+        t("Завершить лекцию"),
         "finish",
       );
     if (a === "network")
       modal(
-        "Настройки проверки сети",
+        t("Настройки проверки сети"),
         select(
-          "Ограничение для этой лекции",
+          t("Ограничение для этой лекции"),
           "network",
           [
-            ["on", "Включено"],
-            ["off", "Отключено"],
+            ["on", t("Включено")],
+            ["off", t("Отключено")],
           ],
           l.network ? "on" : "off",
         ) +
+          ("<details><summary>" + t("Служебные настройки") + "</summary>") +
           select(
-            "Результат имитации",
+            t("Результат имитации"),
             "simulation",
             [
-              ["pass", "Успешно"],
-              ["fail", "Отказ"],
-              ["unavailable", "Сбой — на рассмотрении"],
+              ["pass", t("Успешно")],
+              ["fail", t("Отказ")],
+              ["unavailable", t("Сбой — на рассмотрении")],
             ],
             l.simulation,
           ) +
-          "<small>Проверка сети имитируется для всех участников. Изменения сохраняются в журнале.</small>",
-        "Сохранить настройки",
+          ("<small>" +
+            t(
+              "Проверка сети имитируется для всех участников. Изменения сохраняются в журнале.",
+            ) +
+            "</small></details>"),
+        t("Сохранить настройки"),
         "network",
       );
     if (a === "check") {
       const open = l.checks[Number(v) - 1].state === "Open";
       modal(
-        names[Number(v) - 1],
+        checkNames()[Number(v) - 1],
         '<input type="hidden" name="n" value="' +
           Number(v) +
           '">' +
           select(
-            "Действие",
+            t("Действие"),
             "action",
             open
-              ? [["close", "Закрыть регистрацию"]]
+              ? [["close", t("Закрыть регистрацию")]]
               : [
-                  ["open", "Открыть регистрацию"],
-                  ["reschedule", "Перенести"],
-                  ["cancel", "Отменить проверку"],
+                  ["open", t("Открыть регистрацию")],
+                  ["reschedule", t("Перенести")],
+                  ["cancel", t("Отменить проверку")],
                 ],
           ) +
           '<div id="delay" hidden>' +
           field(
-            "Начать через (с)",
+            t("Начать через (с)"),
             "delay",
             30,
             "number",
             'min="1" max="28800"',
           ) +
           "</div>",
-        "Применить",
+        t("Применить"),
         "check",
       );
     }
     if (a === "correct")
       modal(
-        "Исправление отметки",
+        t("Исправление отметки"),
         '<p class="foot">' +
           clean(v) +
           '</p><input type="hidden" name="student" value="' +
           clean(v) +
           '">' +
           select(
-            "Проверка",
+            t("Проверка"),
             "n",
-            names.map((t, i) => [i + 1, t]),
+            checkNames().map((t, i) => [i + 1, t]),
           ) +
-          select("Исправление", "state", [
-            ["reserve", "Поставить резервную отметку"],
-            ["review", "Отправить на рассмотрение из-за сбоя"],
-            ["removed", "Снять отметку"],
+          select(t("Исправление"), "state", [
+            ["reserve", t("Поставить резервную отметку")],
+            ["review", t("Отправить на рассмотрение из-за сбоя")],
+            ["removed", t("Снять отметку")],
           ]) +
-          '<label class="field">Причина<textarea name="reason" maxlength="400" required rows="3"></textarea></label>',
-        "Сохранить исправление",
+          ('<label class="field">' +
+            t("Причина (необязательно)") +
+            '<textarea name="reason" maxlength="400" rows="3"></textarea></label>'),
+        t("Сохранить исправление"),
         "correct",
       );
     if (a === "slide") await navigateSlide(Number(v));
@@ -1039,6 +1153,9 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.form?.id === "check" && e.target.name === "action")
     document.querySelector("#delay").hidden = e.target.value !== "reschedule";
+});
+dialog.addEventListener("cancel", (e) => {
+  if (dialog.getAttribute("aria-busy") === "true") e.preventDefault();
 });
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1066,7 +1183,26 @@ document.addEventListener("submit", async (e) => {
         interval: 5,
         grace: 1,
       });
-      const created = await api("lectures", d);
+      const file = form.elements.deck.files[0];
+      delete d.deck;
+      let created;
+      if (file) {
+        if (file.size > 12 * 1024 * 1024) throw new Error("Deck too large");
+        dialog.setAttribute("aria-busy", "true");
+        form.querySelector('[data-action="dismiss"]').disabled = true;
+        submit.textContent = t("Подготовка презентации…");
+        const query = new URLSearchParams({
+          file: file.name,
+          settings: JSON.stringify(d),
+        });
+        const response = await fetch("/api/lectures?" + query, {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: file,
+        });
+        created = await response.json();
+        if (!response.ok) throw new Error(created.error);
+      } else created = await api("lectures", d);
       selected = created.id;
       showAll = false;
       logOpen = false;
@@ -1090,7 +1226,11 @@ document.addEventListener("submit", async (e) => {
   } catch (err) {
     form.querySelector(".error").textContent = errorText(err.message);
   } finally {
+    dialog.removeAttribute("aria-busy");
+    const cancel = form.querySelector('[data-action="dismiss"]');
+    if (cancel) cancel.disabled = false;
     submit.disabled = false;
+    if (form.id === "create") submit.textContent = t("Начать лекцию");
   }
 });
 await start();

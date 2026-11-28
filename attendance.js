@@ -36,6 +36,7 @@ export function database(path) {
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS lectures(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS decks(lecture TEXT PRIMARY KEY, pdf BLOB NOT NULL);
     CREATE TABLE IF NOT EXISTS marks(lecture TEXT, student TEXT, n INTEGER, state TEXT, at INTEGER, PRIMARY KEY(lecture,student,n));
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user TEXT, expires INTEGER);
     CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, lecture TEXT, participant TEXT, n INTEGER, at INTEGER,
@@ -146,7 +147,7 @@ function slideIndex(l, now) {
     !l.slideTriggered &&
     now >= mid.start + l.window * 1000 &&
     (l.ended == null || l.ended >= mid.start);
-  return ((l.slide ?? 0) + Number(advanced)) % 3;
+  return ((l.slide ?? 0) + Number(advanced)) % (l.deck?.count ?? 3);
 }
 export function turnSlide(l, data, now) {
   if (![1, -1].includes(data.direction)) fail("Unknown action");
@@ -156,7 +157,8 @@ export function turnSlide(l, data, now) {
     l.checks.some((c) => state(l, c, now) === "Open")
   )
     return;
-  l.slide = ((l.slide ?? 0) + data.direction + 3) % 3;
+  const count = l.deck?.count ?? 3;
+  l.slide = ((l.slide ?? 0) + data.direction + count) % count;
   l.slideRevision = (l.slideRevision ?? 0) + 1;
   const mid = l.checks[1];
   if (
@@ -343,7 +345,9 @@ export function attempt(db, l, user, code, now) {
   return { result, n, lecture: l?.id, at: now };
 }
 export function correct(db, l, data, now) {
-  const reason = label(data.reason, "a correction reason", 400);
+  const reason = data.reason ?? "";
+  if (typeof reason !== "string" || reason.length > 400)
+    fail("Invalid correction");
   const n = number(data.n, 1, 3, "check-in");
   if (
     !roster(l).some((s) => s.id === data.student) ||
@@ -367,7 +371,7 @@ export function correct(db, l, data, now) {
     n,
     now,
     (old?.state ?? "unmarked") + " → " + data.state,
-    reason,
+    reason.trim(),
     true,
   );
 }
