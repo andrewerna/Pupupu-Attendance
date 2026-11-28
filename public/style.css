@@ -2,9 +2,9 @@
   box-sizing: border-box;
 }
 :root {
-  --blue: #174bd5;
+  --blue: #064ebd;
   --deep: #102d80;
-  --ink: #182237;
+  --ink: #202328;
   --sub: #56647a;
   --line: #dce2eb;
   --pale: #f3f6fa;
@@ -15,7 +15,7 @@
     Arial,
     sans-serif;
   color: var(--ink);
-  background: #f7f8fb;
+  background: #f1f2f6;
 }
 body {
   margin: 0;
@@ -57,7 +57,7 @@ h1,
 h2,
 h3 {
   line-height: 1.15;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.025em;
 }
 h1 {
   font-size: clamp(32px, 4vw, 52px);
@@ -452,7 +452,7 @@ textarea {
 .stat strong {
   display: block;
   font-size: 25px;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.025em;
   margin-top: 6px;
 }
 .panel {
@@ -936,17 +936,146 @@ dialog .actions button {
 }
 
 .signin-wrap {
-  max-width: 540px;
+  min-height: 100svh;
+  max-width: none;
+  padding: 24px 16px;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(#c9cbced9, #b3b6bbab),
+    url("/atrium.webp") center / cover;
 }
 .auth {
-  padding: 32px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  width: min(100%, 438px);
+  padding: clamp(24px, 3vw, 38px);
   background: white;
+  border: 1px solid #d5d7da;
+  border-radius: 10px;
+  box-shadow: 0 3px 9px #20263433;
 }
 .auth h1 {
-  font-size: 30px;
-  margin-bottom: 12px;
+  font-size: 23px;
+  margin: 28px 0 0;
+}
+.auth .segment {
+  margin: 16px 0 20px;
+}
+.auth .primary {
+  min-height: 43px;
+}
+.auth small {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  line-height: 1.5;
+}
+.brand {
+  gap: 7px;
+  color: #143974;
+  white-space: nowrap;
+  letter-spacing: -0.025em;
+}
+.product-name {
+  color: #a8480c;
+  border-left: 2px solid #dc783e;
+  padding-left: 8px;
+  font-size: 0.84em;
+}
+.top {
+  border-top: 3px solid #292c32;
+  gap: 28px;
+  justify-content: flex-start;
+  padding-inline: clamp(16px, 3vw, 46px);
+}
+.top aside {
+  margin-left: auto;
+}
+.top nav {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.top nav a {
+  color: var(--ink);
+  font-weight: 550;
+  text-decoration: none;
+}
+.top nav a:hover,
+.top nav a:focus-visible {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.wrap {
+  width: min(92%, 1460px);
+  padding: 30px 0 60px;
+}
+.lecture-workspace {
+  background: white;
+  border-radius: 10px;
+  padding: clamp(16px, 2.2vw, 32px);
+}
+.lecture-workspace .hero {
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 18px;
+  min-height: 0;
+}
+.lecture-workspace .stats {
+  border: 0;
+  background: #f7f8fa;
+  margin: 20px 0;
+}
+.lecture-workspace .panel {
+  border: 0;
+  margin: 0;
+}
+.lecture-workspace .panelhead {
+  padding: 9px 0 15px;
+}
+.lecture-workspace .checks {
+  gap: 12px;
+  border: 0;
+}
+.lecture-workspace .check {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 16px;
+}
+.lecture-workspace .check.active {
+  border-color: #739cdb;
+}
+.lecture-workspace .network {
+  background: white;
+  margin-top: 18px;
+  padding: 12px 0 0;
+}
+.check .actions:empty {
+  display: none;
+}
+#register {
+  border-color: transparent;
+}
+@media (max-width: 720px) {
+  .top:has(nav) {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 0;
+    padding-block: 10px 0;
+  }
+  .top nav {
+    order: 3;
+    width: 100%;
+    padding: 10px 0 8px;
+    gap: 22px;
+  }
+  .top:has(nav) .identity {
+    display: none;
+  }
+  .wrap {
+    width: auto;
+    margin-inline: 14px;
+    padding-top: 20px;
+  }
 }
 .hero {
   background: white;
@@ -986,4 +1115,22 @@ dialog .actions button {
 .roster-table th {
   position: sticky;
   top: 0;
+}
+
+.top:has(nav) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+#overview,
+#schedule,
+#register {
+  scroll-margin-top: 84px;
+}
+@media (max-width: 720px) {
+  #overview,
+  #schedule,
+  #register {
+    scroll-margin-top: 100px;
+  }
 }

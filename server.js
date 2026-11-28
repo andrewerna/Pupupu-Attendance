@@ -26,6 +26,7 @@ import {
 const assets = new Map(
   Object.entries({
     "/style.css": "text/css",
+    "/atrium.webp": "image/webp",
     "/app.js": "text/javascript",
     "/": "text/html",
   }).map(([path, type]) => [

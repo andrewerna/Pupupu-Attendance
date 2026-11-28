@@ -43,7 +43,7 @@ const btn = (action, title, s = "", ico = "", value = "") =>
   clean(title) +
   "</button>";
 const brand =
-  '<span class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Pupupu Attendance</span>';
+  '<span class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Pupupu</strong><span class="product-name">Attendance</span></span>';
 const messages = {
   Open: "Открыта",
   Closed: "Закрыта",
@@ -196,14 +196,20 @@ async function api(path, data) {
     });
   return out;
 }
-const top = (right = "") =>
-  '<header class="top">' + brand + "<aside>" + right + "</aside></header>";
+const top = (right = "", navigation = "") =>
+  '<header class="top">' +
+  brand +
+  navigation +
+  "<aside>" +
+  right +
+  "</aside></header>";
 function login() {
   lastView = "";
   const isL = role === "Lecturer";
   app.innerHTML =
-    top(pill("Демонстрационный доступ", "blue")) +
-    '<main class="signin-wrap"><section class="auth"><h1>Учёт посещаемости</h1><p class="muted">Выберите роль для входа в кабинет.</p><div class="segment">' +
+    '<main class="signin-wrap"><section class="auth">' +
+    brand +
+    '<h1>Вход в личный кабинет</h1><div class="segment" role="group" aria-label="Роль пользователя">' +
     ["Lecturer", "Student"]
       .map(
         (r) =>
@@ -241,6 +247,9 @@ const header = () =>
       clean(user === "lecturer" ? "Преподаватель" : user) +
       "</span>" +
       btn("logout", "Выйти", "small", "logout"),
+    user === "lecturer" && st
+      ? '<nav aria-label="Разделы кабинета"><a href="#overview">Лекция</a><a href="#schedule">Проверки</a><a href="#register">Журнал</a></nav>'
+      : "",
   );
 const field = (title, name, value, type = "text", extra = "") =>
   '<label class="field">' +
@@ -389,7 +398,7 @@ function dashboard() {
       '">' +
       icon("screen") +
       "Экран проектора</a>"
-    : btn("create", "Настроить лекцию", "", "arrow");
+    : "";
   const hero =
     '<section class="hero">' +
     '<div><div class="eyebrow">' +
@@ -426,7 +435,7 @@ function dashboard() {
     ) +
     "</section>";
   const checks =
-    '<section class="panel"><div class="panelhead spread"><h2>Расписание проверок</h2>' +
+    '<section id="schedule" class="panel"><div class="panelhead spread"><h2>Расписание проверок</h2>' +
     '</div><div class="checks">' +
     names
       .map((name, i) => {
@@ -579,12 +588,13 @@ function dashboard() {
       : '<p class="empty">Событий пока нет.</p>');
   app.innerHTML =
     header() +
-    '<main class="wrap">' +
+    '<main class="wrap" id="overview">' +
     title +
+    '<div class="lecture-workspace">' +
     hero +
     stats +
     checks +
-    '<section class="panel">' +
+    '</div><section id="register" class="panel">' +
     ledger +
     '</section><details class="panel" id="technical" ' +
     (logOpen ? "open" : "") +
