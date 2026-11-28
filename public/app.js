@@ -8,7 +8,7 @@ const clean = (v) =>
         c
       ],
   );
-const names = ["Start check-in", "Mid-lecture check-in", "End check-in"];
+const names = ["В начале лекции", "В середине лекции", "В конце лекции"];
 const icons = {
   arrow: "M5 12h14m-6-6 6 6-6 6",
   plus: "M12 5v14M5 12h14",
@@ -44,20 +44,106 @@ const btn = (action, title, s = "", ico = "", value = "") =>
   "</button>";
 const brand =
   '<span class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Pupupu Attendance</span>';
-const art =
-  '<div class="orbits" aria-hidden="true">' + "<i></i>".repeat(13) + "</div>";
+const messages = {
+  Open: "Открыта",
+  Closed: "Закрыта",
+  Upcoming: "Ожидается",
+  Cancelled: "Отменена",
+  Provisional: "Предварительно",
+  Final: "Итог",
+  "Pending review": "На рассмотрении",
+  pass: "успешно",
+  fail: "отказ",
+  unavailable: "недоступна",
+  "Lecture started": "Начало лекции",
+  Recorded: "Отметка сохранена",
+  Rejected: "Отказ",
+  finish: "Завершение лекции",
+  network: "Настройка сети",
+  open: "Открытие регистрации",
+  close: "Закрытие регистрации",
+  cancel: "Отмена проверки",
+  reschedule: "Перенос проверки",
+  Enabled: "Включено",
+  Disabled: "Отключено",
+  unmarked: "Нет отметки",
+  qr: "Отметка по QR",
+  reserve: "Резервная отметка",
+  review: "На рассмотрении",
+  removed: "Отметка снята",
+  "Outside lecture roster": "Ваш аккаунт отсутствует в журнале этой лекции",
+  "Invalid QR code": "Недействительный QR-код",
+  "Student sign-in required": "Требуется вход студента",
+  "Check-in window closed": "Регистрация закрыта",
+  "QR code expired": "Срок действия QR-кода истёк",
+  "Already checked in": "Вы уже отметились",
+  "Network verification required": "Требуется проверка сети",
+  "Technical issue — pending review":
+    "Технический сбой — отметка на рассмотрении",
+  "Incorrect demo ID or password": "Неверный логин или пароль",
+  "Too many attempts. Try again in a minute.":
+    "Слишком много попыток. Попробуйте через минуту.",
+  "Invalid presentation link": "Ссылка на экран проектора недействительна",
+  "Sign in required": "Войдите в кабинет",
+  "Lecturer access required": "Требуется доступ преподавателя",
+  "Lecture not found": "Лекция не найдена",
+  "Finish the current lecture first": "Сначала завершите текущую лекцию",
+  "Lecture has ended": "Лекция завершена",
+  "Allow time for three windows and the warning":
+    "Увеличьте длительность лекции или сократите окна и время предупреждения",
+  "Only upcoming checks can be changed":
+    "Можно изменить только предстоящую проверку",
+  "Window extends beyond the lecture": "Проверка заканчивается после лекции",
+  "Finish or cancel earlier checks first":
+    "Сначала завершите или отмените предыдущие проверки",
+  "Window overlaps a later check": "Окно пересекается со следующей проверкой",
+  "Enter a correction reason": "Укажите причину исправления (до 400 символов)",
+  "Invalid QR interval":
+    "Интервал обновления QR должен помещаться в окно регистрации",
+  "Failed to fetch": "Нет связи с сервером",
+};
+const ru = (value) =>
+  Object.hasOwn(messages, value) ? messages[value] : value;
+function errorText(value) {
+  if (value && /[а-яё]/i.test(value)) return value;
+  return (
+    messages[value] ||
+    "Не удалось выполнить действие. Проверьте параметры и повторите попытку."
+  );
+}
+function eventText(value) {
+  const delay = /^Delay (\d+) seconds$/.exec(value);
+  return delay
+    ? "Перенос на " + delay[1] + " с"
+    : value
+        .split(" → ")
+        .map((part) => part.split(" · ").map(ru).join(" · "))
+        .join(" → ");
+}
+const courses = [
+  "Стратегический менеджмент",
+  "Technological Entrepreneurship",
+  "Дискретная математика",
+];
+function duration(seconds) {
+  return seconds % 60
+    ? Math.floor(seconds / 60) + " мин " + (seconds % 60) + " с"
+    : Math.floor(seconds / 3600) +
+        ":" +
+        String(Math.floor(seconds / 60) % 60).padStart(2, "0");
+}
 const pill = (s, color = "") =>
   '<span class="pill ' + color + '"><b class="dot"></b>' + clean(s) + "</span>";
 const time = (t) =>
   t == null
     ? "—"
-    : new Date(t).toLocaleTimeString("en-GB", {
+    : new Date(t).toLocaleTimeString("ru-RU", {
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
       });
 const date = (t) =>
-  new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  new Date(t).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 const clock = (ms) => {
   const sec = Math.max(0, Math.ceil(ms / 1000));
   return (
@@ -76,9 +162,11 @@ let user = null,
   role = appPath === "/student" || scanning ? "Student" : "Lecturer",
   st = null,
   selected = "",
-  tab = "register",
+  showAll = false,
+  search = "",
+  accountCount = 0,
+  logOpen = false,
   scanResult = null,
-  slide = 0,
   running = false,
   revision = 0;
 let scanCode = scanning ? location.hash.slice(1) : "";
@@ -103,7 +191,7 @@ async function api(path, data) {
   });
   const out = await response.json();
   if (!response.ok && !(path === "scan" && out.result))
-    throw Object.assign(new Error(out.error || "Request failed"), {
+    throw Object.assign(new Error(errorText(out.error)), {
       status: response.status,
     });
   return out;
@@ -114,10 +202,8 @@ function login() {
   lastView = "";
   const isL = role === "Lecturer";
   app.innerHTML =
-    top(pill("Demo workspace", "blue")) +
-    `<main class="signin-wrap"><div class="signin"><section class="poster"><div><div class="eyebrow">Lecture attendance</div><h1>Attendance,<br> in three checks.</h1><p>One shared register for the start, middle and end of every lecture.</p></div>` +
-    art +
-    `<div class="timeline"><span>01 &nbsp; Start</span><span>02 &nbsp; Middle</span><span>03 &nbsp; End</span></div></section><section class="auth"><div class="eyebrow muted">Workspace access</div><h2>Sign in</h2><p class="muted">Choose your role to enter the attendance workspace.</p><div class="segment">` +
+    top(pill("Демонстрационный доступ", "blue")) +
+    '<main class="signin-wrap"><section class="auth"><h1>Учёт посещаемости</h1><p class="muted">Выберите роль для входа в кабинет.</p><div class="segment">' +
     ["Lecturer", "Student"]
       .map(
         (r) =>
@@ -128,35 +214,33 @@ function login() {
           '" class="' +
           (role === r ? "selected" : "") +
           '">' +
-          r +
+          (r === "Lecturer" ? "Преподаватель" : "Студент") +
           "</button>",
       )
       .join("") +
-    `</div><form id="login"><label class="field">Demo account` +
+    `</div><form id="login"><label class="field">Тестовый аккаунт` +
     (isL
       ? '<input name="user" value="lecturer" readonly>'
       : '<select name="user">' +
         Array.from(
-          { length: 20 },
+          { length: accountCount },
           (_, i) => "<option>student" + pad(i + 1) + "</option>",
         ).join("") +
         "</select>") +
-    `</label><label class="field">Password<input name="password" type="password" required autocomplete="current-password" value="` +
+    `</label><label class="field">Пароль<input name="password" type="password" required autocomplete="current-password" value="` +
     (isL ? (demoLecturer ? "LecturerDemo24" : "") : "StudentDemo24") +
-    `"></label><p class="error" role="alert"></p><button class="btn primary">Sign in as ` +
-    role.toLowerCase() +
-    " " +
+    `"></label><p class="error" role="alert"></p><button class="btn primary">Войти ` +
     icon("arrow") +
-    `</button></form><small>Use your demo account here. University credentials are never required.</small></section></div><footer class="foot spread"><span>Pupupu… &nbsp; / &nbsp; Hack the School</span><span>University attendance prototype</span></footer></main>`;
+    `</button></form><small>Демонстрационные аккаунты. Вход через университетскую систему ВШЭ пока не подключён.</small></section></main>`;
 }
 const header = () =>
   top(
     '<span class="avatar">' +
-      (user === "lecturer" ? "LC" : "ST") +
+      (user === "lecturer" ? "ПР" : "СТ") +
       '</span><span class="identity">' +
-      clean(user === "lecturer" ? "Lecturer" : user) +
+      clean(user === "lecturer" ? "Преподаватель" : user) +
       "</span>" +
-      btn("logout", "Sign out", "small", "logout"),
+      btn("logout", "Выйти", "small", "logout"),
   );
 const field = (title, name, value, type = "text", extra = "") =>
   '<label class="field">' +
@@ -200,7 +284,7 @@ function modal(title, content, submit, kind) {
     "</h2>" +
     content +
     '<p role="alert" class="error"></p><div class="actions">' +
-    btn("dismiss", "Cancel") +
+    btn("dismiss", "Отмена") +
     '<button class="btn primary">' +
     submit +
     "</button></div></form>";
@@ -208,66 +292,25 @@ function modal(title, content, submit, kind) {
 }
 function newLecture() {
   modal(
-    "Start a lecture",
-    field(
-      "Course name",
+    "Начать лекцию",
+    select(
+      "Дисциплина",
       "course",
-      "Innovation Strategy",
-      "text",
-      'maxlength="100"',
+      courses.map((c) => [c, c]),
     ) +
-      field(
-        "Lecture stream",
-        "stream",
-        "Business · Group A",
-        "text",
-        'maxlength="100"',
-      ) +
-      '<div class="grid2">' +
-      select(
-        "Scenario",
-        "mode",
-        [
-          ["Standard", "Standard mode"],
-          ["Demo", "Demo mode"],
-        ],
-        "Standard",
-      ) +
-      select(
-        "Check-in control",
-        "control",
-        [
-          ["Automatic", "Automatic"],
-          ["Manual", "Manual"],
-        ],
-        "Automatic",
-      ) +
-      "</div>" +
-      '<details><summary>Timing settings</summary><div class="grid2">' +
-      [
-        ["Duration (seconds)", "duration", 4800, 30, 28800],
-        ["Window (seconds)", "window", 60, 5, 600],
-        ["QR rotation (seconds)", "interval", 5, 1, 600],
-        ["Warning (seconds)", "warning", 300, 0, 1800],
-        ["QR grace (seconds)", "grace", 1, 0, 3],
-      ]
-        .map(([t, n, v, min, max]) =>
-          field(t, n, v, "number", 'min="' + min + '" max="' + max + '"'),
-        )
-        .join("") +
-      '</div></details><p class="muted foot">Starting creates a fresh register for all 20 demo accounts. Earlier lectures stay in the archive.</p>',
-    "Start lecture",
+      '<p class="foot">Продолжительность лекции: <strong id="duration-label">1:20</strong></p><details><summary>Служебные настройки</summary><label class="field"><span><input type="checkbox" name="demo"> Ускоренная демонстрация (90 секунд)</span></label></details>',
+    "Начать лекцию",
     "create",
   );
 }
 const stateNames = {
-  qr: "QR recorded",
-  reserve: "Reserve mark",
-  review: "Pending review",
-  missed: "Missed",
-  upcoming: "Upcoming",
-  open: "Open",
-  cancelled: "Cancelled",
+  qr: "Отметка по QR",
+  reserve: "Резервная отметка",
+  review: "На рассмотрении",
+  missed: "Пропущено",
+  upcoming: "Предстоит",
+  open: "Открыта",
+  cancelled: "Отменена",
 };
 function mark(c) {
   const good = ["qr", "reserve"].includes(c.state);
@@ -281,11 +324,11 @@ function mark(c) {
     '">' +
     ({
       qr: "✓",
-      reserve: "✓ R",
+      reserve: "✓ Р",
       missed: "×",
-      open: "Open",
+      open: "Открыта",
       upcoming: "…",
-      review: "Review",
+      review: "На проверке",
       cancelled: "—",
     }[c.state] ?? "—") +
     "</span>"
@@ -298,13 +341,21 @@ const stat = (title, value, ico) =>
   "</small><strong>" +
   clean(value) +
   "</strong></div>";
+document.addEventListener(
+  "toggle",
+  (e) => {
+    if (e.target.id === "technical" && e.target.isConnected)
+      logOpen = e.target.open;
+  },
+  true,
+);
 function dashboard() {
   const { lecture: l, now, rows, lectures } = st;
   const open = l?.checks.findIndex((c) => c.state === "Open") ?? -1;
   const controls = l && !l.ended;
   const archive =
     lectures.length > 1
-      ? '<label class="inline userbox"><small>Lecture</small><select aria-label="Select lecture" id="archive">' +
+      ? '<label class="inline userbox"><small>Лекция</small><select aria-label="Выбрать лекцию" id="archive">' +
         lectures
           .map(
             (a) =>
@@ -324,11 +375,11 @@ function dashboard() {
         "</select></label>"
       : "";
   const title =
-    '<div class="pagehead spread"><div><div class="eyebrow">Lecturer workspace</div><h1>Lecture overview</h1></div><div class="actions">' +
+    '<div class="pagehead spread"><div><div class="eyebrow">Кабинет преподавателя</div><h1>Учёт посещаемости</h1></div><div class="actions">' +
     archive +
     (!controls
-      ? btn("create", "New lecture", "primary", "plus")
-      : btn("finish", "Finish lecture")) +
+      ? btn("create", "Новая лекция", "primary", "plus")
+      : btn("finish", "Завершить лекцию")) +
     "</div></div>";
   const presentation = l
     ? '<a class="btn" target="_blank" rel="noopener" href="/screen?id=' +
@@ -337,83 +388,73 @@ function dashboard() {
       st.screen +
       '">' +
       icon("screen") +
-      "Presentation screen</a>"
-    : btn("create", "Set up lecture", "", "arrow");
+      "Экран проектора</a>"
+    : btn("create", "Настроить лекцию", "", "arrow");
   const hero =
     '<section class="hero">' +
-    art +
     '<div><div class="eyebrow">' +
-    (l
-      ? (l.demo ? "Demo mode" : "Standard mode") +
-        " &nbsp; / &nbsp; " +
-        (l.automatic ? "Automatic" : "Manual")
-      : "Lecture workspace") +
+    (l?.demo ? "Демонстрационная лекция" : "Лекция") +
     "</div><h2>" +
-    clean(l?.course ?? "Ready for your first lecture?") +
+    clean(l?.course ?? "Лекция не начата") +
     "</h2><p>" +
     clean(
       l
-        ? l.stream +
-            " · " +
-            date(l.start) +
-            " at " +
-            time(l.start) +
-            " · " +
-            (l.duration % 60 === 0
-              ? l.duration / 60 + " min"
-              : l.duration + " sec")
-        : "Start a lecture to open the three check-in windows and track your class.",
+        ? date(l.start) + " в " + time(l.start) + " · " + duration(l.duration)
+        : "Начните лекцию, чтобы открыть регистрацию.",
     ) +
     "</p></div>" +
     presentation +
     "</section>";
   const stats =
     '<section class="stats">' +
-    stat("Total students", st.students.length, "users") +
+    stat("Всего студентов", st.students.length, "users") +
     stat(
-      "Checked in",
+      "Отметились",
       rows.filter((r) => (open >= 0 ? r.flags[open] : r.flags.some(Boolean)))
         .length,
       "check",
     ) +
     stat(
-      "Current check-in",
+      "Текущая проверка",
       open >= 0 ? pad(open + 1) + " / 03" : "— / 03",
       "layers",
     ) +
     stat(
-      "Attendance status",
-      l ? (l.ended ? "Finished" : "In progress") : "Standby",
+      "Статус лекции",
+      l ? (l.ended ? "Завершена" : "Идёт лекция") : "Ожидание",
       "clock",
     ) +
     "</section>";
   const checks =
-    '<section class="panel"><div class="panelhead spread"><h2>Check-in schedule</h2>' +
-    pill(l ? (l.automatic ? "Automatic" : "Manual") : "Not started") +
+    '<section class="panel"><div class="panelhead spread"><h2>Расписание проверок</h2>' +
     '</div><div class="checks">' +
     names
       .map((name, i) => {
         const c = l?.checks[i],
           s = c?.state ?? "Upcoming";
         const tools =
-          controls && ["Open", "Upcoming"].includes(s)
-            ? btn("check", "Manage", "small", "", i + 1)
+          controls && (s === "Open" || (!l.automatic && s === "Upcoming"))
+            ? btn("check", "Управление", "small", "", i + 1)
             : "";
         return (
           '<div class="check ' +
           (s === "Open" ? "active" : "") +
-          '"><div class="spread"><span class="eyebrow">Check ' +
+          '"><div class="spread"><span class="eyebrow">Проверка ' +
           pad(i + 1) +
           "</span>" +
-          pill(s, s === "Open" ? "green" : "") +
+          pill(ru(s), s === "Open" ? "green" : "") +
           "</div><h3>" +
           name +
           "</h3><small>" +
           (s === "Open"
-            ? clock(c.end - now) + " remaining"
+            ? clock(c.end - now) + " осталось"
             : c?.start != null
               ? time(c.start)
-              : "Awaiting start") +
+              : i === 1 && l?.midReady
+                ? "При следующем перелистывании"
+                : i === 1 && l?.midWarning
+                  ? "Скоро начнётся проверка"
+                  : "Ожидается") +
           '</small><div class="actions">' +
           tools +
           "</div></div>"
@@ -424,12 +465,14 @@ function dashboard() {
     (l
       ? '<div class="network spread"><span>' +
         icon("wifi") +
-        " &nbsp; Simulated HSE Wi-Fi · " +
+        " &nbsp; Имитация проверки Wi-Fi ВШЭ · " +
         clean(
-          l.network ? "Enabled / " + l.simulation : "Restriction disabled",
+          l.network
+            ? "Включена / " + ru(l.simulation)
+            : "Ограничение отключено",
         ) +
         "</span>" +
-        (controls ? btn("network", "Configure", "small") : "") +
+        (controls ? btn("network", "Настроить", "small") : "") +
         "</div>"
       : "") +
     "</section>";
@@ -439,8 +482,13 @@ function dashboard() {
         ...s,
         cells: Array(3).fill({ state: "upcoming" }),
         score: null,
-        status: "Awaiting lecture",
+        status: "Ожидание лекции",
       }));
+  const filtered = register.filter(
+    (r) =>
+      (showAll || search.trim() || r.cells.some((c) => c.at != null)) &&
+      (r.id + " " + r.name).toLowerCase().includes(search.trim().toLowerCase()),
+  );
   const exp = (kind) =>
     '<a class="btn small" download href="/api/export?kind=' +
     kind +
@@ -449,56 +497,64 @@ function dashboard() {
     '">' +
     icon("download") +
     {
-      attendance: "Register CSV",
-      comparison: "Comparison CSV",
-      events: "Events CSV",
+      attendance: "Скачать журнал посещаемости",
+      comparison: "Сравнение CSV",
+      events: "События CSV",
     }[kind] +
     "</a>";
   const ledger =
-    '<div class="panelhead spread"><h2>Attendance register</h2><div class="actions">' +
-    (l ? exp("attendance") + exp("comparison") : "") +
-    '</div></div><div class="scroll"><table><thead><tr>' +
+    '<div class="panelhead spread"><h2>Журнал посещаемости</h2><div class="actions">' +
+    btn(
+      "filter",
+      showAll ? "Показать только активных" : "Показать всех",
+      "small",
+    ) +
+    (l ? exp("attendance") : "") +
+    '</div></div><div class="roster-tools"><input id="roster-search" aria-label="Поиск по имени или ID" placeholder="Поиск по имени или ID" value="' +
+    clean(search) +
+    '"><small>' +
+    (l?.ended ? "Итоговые баллы" : "Предварительные баллы") +
+    '</small></div><div class="scroll roster-table"><table><thead><tr>' +
     [
-      "Student ID",
-      "Student name",
-      "Check-in 1",
-      "Check-in 2",
-      "Check-in 3",
-      "Attendance score",
-      "Status",
-      "Actions",
+      "ID студента",
+      "Имя студента",
+      "Проверка 1",
+      "Проверка 2",
+      "Проверка 3",
+      "Балл",
+      "Действия",
     ]
       .map((t) => "<th>" + t + "</th>")
       .join("") +
     "</tr></thead><tbody>" +
-    register
+    filtered
       .map(
         (r) =>
           "<tr><td>" +
           r.id +
           "</td><td>" +
-          r.name +
+          clean(r.name.replace(/^Participant /, "Участник ")) +
           "</td>" +
           r.cells.map((c) => "<td>" + mark(c) + "</td>").join("") +
           "<td><b>" +
           (r.score?.toFixed(2) ?? "—") +
-          "</b></td><td>" +
-          pill(
-            r.status,
-            r.pending ? "amber" : r.status === "Final" ? "green" : "",
-          ) +
+          "</b> " +
+          (r.pending ? pill("На рассмотрении", "amber") : "") +
           "</td><td>" +
-          (l ? btn("correct", "Adjust", "small", "edit", r.id) : "—") +
+          (l ? btn("correct", "Исправить", "small", "edit", r.id) : "—") +
           "</td></tr>",
       )
       .join("") +
-    '</tbody></table></div><div class="legend">✓ Recorded &nbsp; · &nbsp; ✓ R Reserve mark &nbsp; · &nbsp; … Upcoming &nbsp; · &nbsp; × Missed</div>';
+    (!filtered.length
+      ? '<tr><td colspan="7">Участники не найдены.</td></tr>'
+      : "") +
+    '</tbody></table></div><div class="legend">✓ По QR &nbsp; · &nbsp; ✓ Р Резервная отметка &nbsp; · &nbsp; … Предстоит &nbsp; · &nbsp; × Пропущено</div>';
   const events =
-    '<div class="panelhead spread"><h2>Event history</h2>' +
-    (l ? exp("events") : "") +
+    '<div class="panelhead spread"><h2>История событий</h2>' +
+    (l ? exp("events") + exp("comparison") : "") +
     "</div>" +
     (st.events.length
-      ? '<div class="scroll"><table><thead><tr><th>Server time</th><th>Participant</th><th>Check</th><th>Event</th><th>Reason</th></tr></thead><tbody>' +
+      ? '<div class="scroll"><table><thead><tr><th>Время сервера</th><th>Участник</th><th>Проверка</th><th>Событие</th><th>Причина</th></tr></thead><tbody>' +
         st.events
           .map(
             (e) =>
@@ -509,14 +565,18 @@ function dashboard() {
               "</td><td>" +
               (e.n ?? "—") +
               "</td><td>" +
-              clean(e.result) +
+              clean(eventText(e.result)) +
               "</td><td>" +
-              clean(e.reason || "—") +
+              clean(
+                e.manual && e.participant
+                  ? e.reason
+                  : eventText(e.reason || "—"),
+              ) +
               "</td></tr>",
           )
           .join("") +
         "</tbody></table></div>"
-      : '<p class="empty">No events recorded.</p>');
+      : '<p class="empty">Событий пока нет.</p>');
   app.innerHTML =
     header() +
     '<main class="wrap">' +
@@ -524,21 +584,13 @@ function dashboard() {
     hero +
     stats +
     checks +
-    '<section class="panel"><div class="tabs">' +
-    ["register", "events"]
-      .map((t) =>
-        btn(
-          "tab",
-          t === "register" ? "Attendance" : "Events",
-          t === tab ? "selected" : "",
-          "",
-          t,
-        ),
-      )
-      .join("") +
-    "</div>" +
-    (tab === "register" ? ledger : events) +
-    "</section></main>";
+    '<section class="panel">' +
+    ledger +
+    '</section><details class="panel" id="technical" ' +
+    (logOpen ? "open" : "") +
+    '><summary class="pad">Технический журнал</summary>' +
+    events +
+    "</details></main>";
 }
 function student() {
   const { lecture: l, rows } = st,
@@ -550,38 +602,38 @@ function student() {
       '"><b>' +
       clean(
         success
-          ? "Check-in " + scanResult.n + " of 3 recorded successfully."
-          : scanResult.result,
+          ? "Проверка " + scanResult.n + " из 3: отметка сохранена."
+          : ru(scanResult.result),
       ) +
       "</b>" +
-      (success ? "<p>Recorded at " + time(scanResult.at) + "</p>" : "") +
-      (retryScan ? btn("retry", "Retry check-in", "small") : "") +
+      (success ? "<p>Время отметки: " + time(scanResult.at) + "</p>" : "") +
+      (retryScan ? btn("retry", "Повторить регистрацию", "small") : "") +
       "</div>"
     : "";
   app.innerHTML =
     header() +
-    '<main class="center"><div class="pagehead"><div class="eyebrow">Student workspace · ' +
+    '<main class="center"><div class="pagehead"><div class="eyebrow">Кабинет студента · ' +
     clean(user) +
-    "</div><h1>My attendance</h1></div>" +
+    "</div><h1>Моя посещаемость</h1></div>" +
     result +
+    (l?.midWarning
+      ? '<p class="warning">Скоро промежуточная проверка. Приготовьте телефон.</p>'
+      : "") +
     (l
       ? '<section class="hero">' +
-        art +
         '<div><div class="eyebrow">' +
-        (l.demo ? "Demo mode" : "Standard mode") +
+        (l.demo ? "Демонстрация" : "Обычная лекция") +
         "</div><h2>" +
         clean(l.course) +
         "</h2><p>" +
-        clean(l.stream) +
-        " · " +
         date(l.start) +
-        '</p></div></section><section class="panel pad"><div class="spread"><h2>My check-ins</h2>' +
-        pill(r.status, r.pending ? "amber" : "blue") +
+        '</p></div></section><section class="panel pad"><div class="spread"><h2>Мои отметки</h2>' +
+        pill(ru(r.status), r.pending ? "amber" : "blue") +
         '</div><div class="studentcells">' +
         r.cells
           .map(
             (c, i) =>
-              "<div><small>Check " +
+              "<div><small>Проверка " +
               pad(i + 1) +
               "</small><strong>" +
               stateNames[c.state] +
@@ -591,95 +643,105 @@ function student() {
           )
           .join("") +
         "</div><small>" +
-        r.status +
-        ' attendance score</small><div class="score">' +
-        (r.score?.toFixed(2) ?? "Under review") +
+        (r.pending
+          ? "Статус оценки"
+          : r.status === "Final"
+            ? "Итоговый балл"
+            : "Предварительный балл") +
+        '</small><div class="score">' +
+        (r.score?.toFixed(2) ?? "На рассмотрении") +
         '</div><p class="muted">' +
         (r.pending
-          ? "Your lecturer can resolve the flagged check-in."
+          ? "Преподаватель проверит отметку."
           : l.ended
-            ? "All checks are closed."
-            : "Scan the presentation QR with your phone camera when a window opens.") +
+            ? "Все проверки завершены."
+            : "Когда откроется регистрация, отсканируйте QR-код камерой телефона.") +
         "</p></section>"
-      : '<section class="panel pad"><h2>Waiting for a lecture</h2><p class="muted">Your check-ins will appear here when the lecturer starts a session.</p></section>') +
+      : '<section class="panel pad"><h2>Ожидание лекции</h2><p class="muted">Здесь появятся отметки после начала лекции.</p></section>') +
     "</main>";
 }
-const slides = [
-  [
-    "Innovation strategy",
-    "How do we know an idea works?",
-    "Test a critical assumption with a small, observable experiment.",
-  ],
-  [
-    "Experiment design",
-    "Choose a signal.",
-    "Define the behavior you expect to observe before collecting the first data point.",
-  ],
-  [
-    "Learning from evidence",
-    "Compare the outcomes.",
-    "Use the same observations to compare approaches and identify the next experiment.",
-  ],
-];
 function projector() {
   const { lecture: l, now, qr } = st,
     i = l.checks.findIndex((c) => c.state === "Open");
-  const mid = l.checks[1];
-  const warn =
-    mid.state === "Upcoming" &&
-    mid.start !== null &&
-    mid.start - now <= l.warning * 1000;
-  const text = slides[slide];
+  const slides = [
+    [
+      "Стратегия инноваций",
+      "Как проверить, что идея работает?",
+      "Проверьте ключевое предположение с помощью небольшого эксперимента.",
+    ],
+    [
+      "Планирование эксперимента",
+      "Что будем наблюдать?",
+      "Определите ожидаемое поведение до начала сбора данных.",
+    ],
+    [
+      "Анализ результатов",
+      "Сравните результаты",
+      "Сопоставьте подходы на одних и тех же наблюдениях и выберите следующий эксперимент.",
+    ],
+  ];
+  const [topic, title, body] = slides[l.slide];
   app.innerHTML =
     '<main class="project">' +
-    top(
-      pill(l.demo ? "Demo mode" : "Presentation", "blue") +
-        btn("fullscreen", "Full screen", "small", "expand"),
-    ) +
-    (warn
+    top(btn("fullscreen", "На весь экран", "small", "expand")) +
+    (l.midWarning
       ? '<p class="warning">' +
-        (l.warning === 300
-          ? "Attendance check-in starts in 5 minutes."
-          : "Attendance check-in starts in " +
-            Math.ceil((mid.start - now) / 1000) +
-            " seconds.") +
+        (l.midReady
+          ? "Проверка готова. Перелистните слайд для регистрации."
+          : "Скоро промежуточная проверка. Приготовьте телефон.") +
         "</p>"
       : "") +
-    '<section class="slide">' +
-    art +
-    '<div class="eyebrow">Demo slide &nbsp; / &nbsp; ' +
-    text[0] +
-    "</div><h1>" +
-    text[1] +
+    '<section class="slide"><p>' +
+    topic +
+    "</p><h1>" +
+    title +
     "</h1><p>" +
-    text[2] +
+    body +
     "</p>" +
     (qr
       ? '<div class="qrpanel"><img src="' +
         qr +
-        '" alt="Scan to record attendance"><div>' +
-        pill("Window open", "green") +
-        "<h2>Check-in " +
+        '" alt="QR-код для регистрации"><div>' +
+        pill("Регистрация открыта", "green") +
+        "<h2>Проверка " +
         (i + 1) +
-        ' of 3</h2><p>Scan with your phone camera.</p><div class="clock">' +
+        ' из 3</h2><p>Отсканируйте код камерой телефона.</p><div class="clock">' +
         clock(l.checks[i].end - now) +
-        "</div><small>Time remaining · Code rotates every " +
+        "</div><small>До закрытия · Обновление кода каждые " +
         l.interval +
-        "s</small></div></div>"
+        " с</small></div></div>"
       : "") +
     '</section><footer class="slidefoot spread"><strong>' +
     clean(l.course) +
     '</strong><div class="inline">' +
-    (l.ended ? pill("Lecture finished") : "") +
-    btn("prev", "Previous", "small") +
-    "<small>" +
-    pad(slide + 1) +
-    " / 03</small>" +
-    btn("next", "Next", "small") +
+    (l.ended ? pill("Лекция завершена") : "") +
+    " Слайд " +
+    (l.slide + 1) +
+    " / 3 " +
+    (st.canNavigate && !qr && !l.ended
+      ? btn("slide", "Назад", "small", "", "-1") +
+        btn("slide", "Далее", "small", "", "1")
+      : "") +
     "</div></footer></main>";
 }
+async function navigateSlide(direction) {
+  if (!screen || !st?.canNavigate || st.qr || st.lecture.ended) return;
+  await api("slide", {
+    id: st.lecture.id,
+    revision: st.lecture.slideRevision,
+    direction,
+  });
+  await refresh();
+}
+document.addEventListener("keydown", (e) => {
+  if (screen && ["ArrowLeft", "ArrowRight"].includes(e.key) && !e.repeat) {
+    e.preventDefault();
+    navigateSlide(e.key === "ArrowLeft" ? -1 : 1).catch(problem);
+  }
+});
 function render() {
   const active = document.activeElement;
+  const caret = active?.id === "roster-search" ? active.selectionStart : null;
   const focus =
     active?.closest("#app") && active.matches("button,select,a")
       ? [
@@ -693,6 +755,11 @@ function render() {
   if (screen) projector();
   else if (user === "lecturer") dashboard();
   else student();
+  if (caret !== null) {
+    const input = document.querySelector("#roster-search");
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(caret, caret);
+  }
   if (scroll && app.querySelector(".scroll"))
     app.querySelector(".scroll").scrollLeft = scroll;
   if (focus)
@@ -726,7 +793,7 @@ async function refresh() {
       const timer = app.querySelector(".check.active small");
       const open = next.lecture?.checks?.find((c) => c.state === "Open");
       if (timer && open)
-        timer.textContent = clock(open.end - now) + " remaining";
+        timer.textContent = clock(open.end - now) + " осталось";
       return;
     }
     lastView = signature;
@@ -748,7 +815,7 @@ async function scan() {
   } catch {
     scanResult = {
       result:
-        "Connection lost. Reconnect and retry, or ask your lecturer for a reserve mark.",
+        "Нет связи. Повторите попытку после подключения или попросите преподавателя поставить резервную отметку.",
     };
     retryScan = true;
   }
@@ -761,7 +828,7 @@ function problem(err) {
   }
   const message = err.status
     ? err.message
-    : "Connection interrupted. Reconnecting…";
+    : "Связь прервана. Повторное подключение…";
   if (screen || !st) {
     app.innerHTML =
       top() +
@@ -776,6 +843,7 @@ async function start() {
       const me = await api("me");
       user = me.user;
       demoLecturer = me.demoLecturer;
+      accountCount = me.accountCount;
       if (scanCode && (!user || user === "lecturer"))
         await api("scan", { code: scanCode });
       if (!user) {
@@ -785,7 +853,7 @@ async function start() {
       if (scanCode && user === "lecturer") {
         app.innerHTML =
           header() +
-          '<main class="center"><h2>Student sign-in required</h2><p>Sign out and choose a student account to record attendance.</p></main>';
+          '<main class="center"><h2>Требуется вход студента</h2><p>Выйдите и выберите аккаунт студента для регистрации.</p></main>';
         return;
       }
       if (scanCode) await scan();
@@ -815,19 +883,21 @@ async function poll() {
     await start();
   setTimeout(poll, screen ? 500 : 1400);
 }
+document.addEventListener("input", (e) => {
+  if (e.target.name === "demo")
+    document.querySelector("#duration-label").textContent = e.target.checked
+      ? "1 мин 30 с"
+      : "1:20";
+  if (e.target.id === "roster-search") {
+    search = e.target.value;
+    render();
+  }
+});
 document.addEventListener("change", (e) => {
   if (e.target.id === "archive") {
     selected = e.target.value;
     revision++;
     refresh().catch(problem);
-  }
-  if (e.target.name === "mode" && e.target.form?.id === "create") {
-    const f = e.target.form.elements,
-      demo = e.target.value === "Demo";
-    f.duration.value = demo ? 90 : 4800;
-    f.window.value = demo ? 15 : 60;
-    f.warning.value = demo ? 5 : 300;
-    f.interval.value = 5;
   }
 });
 document.addEventListener("click", async (e) => {
@@ -851,42 +921,42 @@ document.addEventListener("click", async (e) => {
       login();
     }
     if (a === "dismiss") dialog.close();
-    if (a === "tab") {
-      tab = v;
+    if (a === "filter") {
+      showAll = !showAll;
       dashboard();
     }
     if (a === "create") newLecture();
     if (a === "finish")
       modal(
-        "Finish this lecture?",
-        '<p class="foot">This closes all windows and finalizes the register. You can still correct individual marks.</p>',
-        "Finish lecture",
+        "Завершить лекцию?",
+        '<p class="foot">Окна регистрации закроются. Вы сможете исправить отдельные отметки после завершения лекции.</p>',
+        "Завершить лекцию",
         "finish",
       );
     if (a === "network")
       modal(
-        "Network simulation",
+        "Настройки проверки сети",
         select(
-          "Restriction for this lecture",
+          "Ограничение для этой лекции",
           "network",
           [
-            ["on", "Enabled"],
-            ["off", "Disabled"],
+            ["on", "Включено"],
+            ["off", "Отключено"],
           ],
           l.network ? "on" : "off",
         ) +
           select(
-            "Simulated verification",
+            "Результат имитации",
             "simulation",
             [
-              ["pass", "Pass"],
-              ["fail", "Fail"],
-              ["unavailable", "Unavailable · pending review"],
+              ["pass", "Успешно"],
+              ["fail", "Отказ"],
+              ["unavailable", "Сбой — на рассмотрении"],
             ],
             l.simulation,
           ) +
-          "<small>Simulates HSE Wi-Fi for all participants. Changes are logged.</small>",
-        "Save settings",
+          "<small>Проверка сети имитируется для всех участников. Изменения сохраняются в журнале.</small>",
+        "Сохранить настройки",
         "network",
       );
     if (a === "check") {
@@ -897,55 +967,52 @@ document.addEventListener("click", async (e) => {
           Number(v) +
           '">' +
           select(
-            "Action",
+            "Действие",
             "action",
             open
-              ? [["close", "Close window now"]]
+              ? [["close", "Закрыть регистрацию"]]
               : [
-                  ["open", "Open window now"],
-                  ["reschedule", "Reschedule"],
-                  ["cancel", "Cancel check-in"],
+                  ["open", "Открыть регистрацию"],
+                  ["reschedule", "Перенести"],
+                  ["cancel", "Отменить проверку"],
                 ],
           ) +
           '<div id="delay" hidden>' +
           field(
-            "Start in (seconds)",
+            "Начать через (с)",
             "delay",
             30,
             "number",
             'min="1" max="28800"',
           ) +
           "</div>",
-        "Apply",
+        "Применить",
         "check",
       );
     }
     if (a === "correct")
       modal(
-        "Adjust attendance",
+        "Исправление отметки",
         '<p class="foot">' +
           clean(v) +
           '</p><input type="hidden" name="student" value="' +
           clean(v) +
           '">' +
           select(
-            "Check-in",
+            "Проверка",
             "n",
             names.map((t, i) => [i + 1, t]),
           ) +
-          select("Correction", "state", [
-            ["reserve", "Record a reserve mark"],
-            ["review", "Flag technical issue · pending review"],
-            ["removed", "Remove mark"],
+          select("Исправление", "state", [
+            ["reserve", "Поставить резервную отметку"],
+            ["review", "Отправить на рассмотрение из-за сбоя"],
+            ["removed", "Снять отметку"],
           ]) +
-          '<label class="field">Reason<textarea name="reason" maxlength="400" required rows="3"></textarea></label>',
-        "Save correction",
+          '<label class="field">Причина<textarea name="reason" maxlength="400" required rows="3"></textarea></label>',
+        "Сохранить исправление",
         "correct",
       );
-    if (a === "prev" || a === "next") {
-      slide = (slide + (a === "next" ? 1 : 2)) % 3;
-      projector();
-    }
+    if (a === "slide") await navigateSlide(Number(v));
     if (a === "fullscreen") {
       if (!document.fullscreenElement)
         await document.documentElement.requestFullscreen();
@@ -956,7 +1023,7 @@ document.addEventListener("click", async (e) => {
       await refresh();
     }
   } catch (err) {
-    notice(err.message);
+    notice(errorText(err.message));
   }
 });
 document.addEventListener("change", (e) => {
@@ -979,11 +1046,20 @@ document.addEventListener("submit", async (e) => {
       return;
     }
     if (form.id === "create") {
-      for (const k of ["duration", "window", "interval", "warning", "grace"])
-        d[k] = Number(d[k]);
+      const demo = d.demo === "on";
+      Object.assign(d, {
+        mode: demo ? "Demo" : "Standard",
+        control: "Automatic",
+        duration: demo ? 90 : 4800,
+        window: demo ? 15 : 60,
+        warning: demo ? 5 : 300,
+        interval: 5,
+        grace: 1,
+      });
       const created = await api("lectures", d);
       selected = created.id;
-      tab = "register";
+      showAll = false;
+      logOpen = false;
     } else if (form.id === "correct")
       await api("correct", { ...d, id, n: Number(d.n) });
     else {
@@ -1002,7 +1078,7 @@ document.addEventListener("submit", async (e) => {
     dialog.close();
     await refresh();
   } catch (err) {
-    form.querySelector(".error").textContent = err.message;
+    form.querySelector(".error").textContent = errorText(err.message);
   } finally {
     submit.disabled = false;
   }

@@ -934,3 +934,56 @@ dialog .actions button {
     margin-top: 22px;
   }
 }
+
+.signin-wrap {
+  max-width: 540px;
+}
+.auth {
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+}
+.auth h1 {
+  font-size: 30px;
+  margin-bottom: 12px;
+}
+.hero {
+  background: white;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  min-height: 110px;
+}
+.hero p,
+.hero .eyebrow {
+  color: var(--sub);
+}
+.hero .btn {
+  border: 1px solid var(--line);
+  color: var(--blue);
+}
+.panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.project .slide {
+  background: #f5f7fa;
+  color: var(--ink);
+}
+.roster-tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 22px 15px;
+}
+.roster-tools input {
+  max-width: 320px;
+}
+.roster-table {
+  max-height: 365px;
+  overflow: auto;
+}
+.roster-table th {
+  position: sticky;
+  top: 0;
+}

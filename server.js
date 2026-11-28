@@ -9,10 +9,12 @@ import {
   database,
   lecture,
   students,
+  roster,
   save,
   info,
   rows,
   ended,
+  turnSlide,
   manage,
   record,
   token,
@@ -181,6 +183,7 @@ export function application({
       if (!post && path === "/api/me")
         return send({
           user,
+          accountCount: students.length,
           demoLecturer: lecturerPassword === "LecturerDemo24",
         });
       if (post && path === "/api/scan") {
@@ -225,7 +228,12 @@ export function application({
             };
           qr = qrCache.image;
         }
-        return send({ lecture: view, now, qr });
+        return send({
+          lecture: view,
+          now,
+          qr,
+          canNavigate: user === "lecturer",
+        });
       }
       if (!user) fail("Sign in required", 401);
       const lecturer = user === "lecturer";
@@ -236,14 +244,18 @@ export function application({
         const id = url.searchParams.get("id");
         const l = id ? get(id) : lectures[0];
         if (id && !l) fail("Lecture not found", 404);
-        const summary = l && {
-          id: l.id,
-          course: l.course,
-          stream: l.stream,
-          start: l.start,
-          demo: l.demo,
-          ended: ended(l, now),
-        };
+        const member = lecturer || (l && roster(l).some((s) => s.id === user));
+        const summary =
+          member && l
+            ? {
+                id: l.id,
+                course: l.course,
+                midWarning: info(l, now).midWarning,
+                start: l.start,
+                demo: l.demo,
+                ended: ended(l, now),
+              }
+            : null;
         const view = {
           user,
           now,
@@ -259,7 +271,7 @@ export function application({
             })),
             screen: l?.screen,
             events: l ? events(l.id).slice(0, 80) : [],
-            students,
+            students: l ? roster(l) : students,
           });
         return send(view);
       }
@@ -273,6 +285,11 @@ export function application({
       }
       const l = get(post ? data.id : url.searchParams.get("id"));
       if (!l) fail("Lecture not found", 404);
+      if (post && path === "/api/slide") {
+        turnSlide(l, data, now);
+        save(db, l);
+        return send({});
+      }
       if (post && ["/api/manage", "/api/correct"].includes(path)) {
         db.exec("BEGIN IMMEDIATE");
         try {
@@ -336,22 +353,37 @@ export function application({
         if (kind === "attendance")
           table = [
             [
-              "Lecture ID",
-              "Student ID",
-              "Student name",
-              "Check-in 1",
-              "Check-in 2",
-              "Check-in 3",
-              "Attendance score",
-              "Status",
+              "ID лекции",
+              "ID студента",
+              "Имя студента",
+              "Проверка 1",
+              "Проверка 2",
+              "Проверка 3",
+              "Балл",
+              "Результат",
             ],
             ...roster.map((r) => [
               l.id,
               r.id,
               r.name,
-              ...r.cells.map((c) => c.state),
+              ...r.cells.map(
+                (c) =>
+                  ({
+                    qr: "По QR",
+                    reserve: "Резервная отметка",
+                    review: "На рассмотрении",
+                    missed: "Пропущено",
+                    upcoming: "Ожидается",
+                    open: "Открыта",
+                    cancelled: "Отменена",
+                  })[c.state],
+              ),
               r.score?.toFixed(2),
-              r.status,
+              r.pending
+                ? "На рассмотрении"
+                : r.status === "Final"
+                  ? "Итоговый"
+                  : "Предварительный",
             ]),
           ];
         if (kind === "comparison")

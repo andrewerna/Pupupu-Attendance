@@ -6,10 +6,14 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 
-export const students = Array.from({ length: 20 }, (_, i) => ({
+export const students = Array.from({ length: 200 }, (_, i) => ({
   id: "student" + String(i + 1).padStart(2, "0"),
-  name: "Participant " + String(i + 1).padStart(2, "0"),
+  name: "Участник " + String(i + 1).padStart(2, "0"),
 }));
+// Earlier lectures were created with the original twenty-account roster.
+export function roster(l) {
+  return students.slice(0, l.rosterSize ?? 20);
+}
 export function score([first, middle, last]) {
   if (first && middle && last) return 1;
   if (middle && (first || last)) return 0.5;
@@ -82,18 +86,31 @@ export function lecture(raw, now) {
   if (duration < window * 3 + warning)
     fail("Allow time for three windows and the warning");
   const start = now;
-  const earliest = start + (window + warning) * 1000;
-  const latest = start + (duration - 2 * window) * 1000;
-  const mid = randomInt(earliest, latest + 1);
+  const earliest = Math.max(duration * 250, (window + warning) * 1000);
+  const latest = Math.min(duration * 750, (duration - 2 * window) * 1000);
+  if (latest < earliest) fail("Allow time for three windows and the warning");
+  const wait = Math.min(
+    demo ? Math.round(duration * 25) : 120000,
+    latest - earliest,
+  );
+  const target =
+    now + randomInt(Math.ceil(earliest), Math.floor(latest - wait) + 1);
+  const mid = target + wait;
   const automatic = raw.control === "Automatic";
   return {
     id: randomBytes(6).toString("hex"),
     key: randomBytes(24).toString("base64url"),
     screen: randomBytes(18).toString("base64url"),
     course: label(raw.course, "a course name"),
-    stream: label(raw.stream, "a lecture stream"),
+    ...(raw.stream == null
+      ? {}
+      : { stream: label(raw.stream, "a lecture stream") }),
     demo,
     automatic,
+    rosterSize: students.length,
+    midTarget: automatic ? target : null,
+    slideRevision: 0,
+    slide: 0,
     start,
     duration,
     window,
@@ -121,22 +138,72 @@ export function state(l, c, now) {
   if (c.start === null || now < c.start) return "Upcoming";
   return now < c.start + l.window * 1000 ? "Open" : "Closed";
 }
+function slideIndex(l, now) {
+  const mid = l.checks[1];
+  const advanced =
+    l.midTarget != null &&
+    !mid.cancelled &&
+    !l.slideTriggered &&
+    now >= mid.start + l.window * 1000 &&
+    (l.ended == null || l.ended >= mid.start);
+  return ((l.slide ?? 0) + Number(advanced)) % 3;
+}
+export function turnSlide(l, data, now) {
+  if (![1, -1].includes(data.direction)) fail("Unknown action");
+  if (
+    ended(l, now) ||
+    data.revision !== (l.slideRevision ?? 0) ||
+    l.checks.some((c) => state(l, c, now) === "Open")
+  )
+    return;
+  l.slide = ((l.slide ?? 0) + data.direction + 3) % 3;
+  l.slideRevision = (l.slideRevision ?? 0) + 1;
+  const mid = l.checks[1];
+  if (
+    !mid.cancelled &&
+    !l.slideTriggered &&
+    l.midTarget != null &&
+    now >= l.midTarget &&
+    now < mid.start
+  ) {
+    mid.start = now;
+    l.slideTriggered = true;
+  }
+}
 export function info(l, now) {
-  const { key, screen, checks, ...rest } = l;
+  const { key, screen, checks, midTarget, slideTriggered, ...rest } = l;
+  const target = midTarget ?? checks[1].start;
+  const pending = state(l, checks[1], now) === "Upcoming";
   return {
     ...rest,
+    slide: slideIndex(l, now),
+    slideRevision: l.slideRevision ?? 0,
+    midWarning: pending && target != null && now >= target - l.warning * 1000,
+    midReady: pending && target != null && now >= target,
     ended: ended(l, now),
-    checks: checks.map((c) => ({
-      ...c,
-      state: state(l, c, now),
-      end: c.start === null ? null : (c.closed ?? c.start + l.window * 1000),
-    })),
+    checks: checks.map((c, i) => {
+      const status = state(l, c, now);
+      const hidden = i === 1 && (c.start === null || now < c.start);
+      return {
+        state: status,
+        start: hidden ? null : c.start,
+        end:
+          hidden || c.start === null
+            ? null
+            : (c.closed ?? c.start + l.window * 1000),
+      };
+    }),
   };
 }
 export function rows(db, l, now, only) {
-  const marks = db.prepare("SELECT * FROM marks WHERE lecture=?").all(l.id);
+  const marks = only
+    ? db
+        .prepare("SELECT * FROM marks WHERE lecture=? AND student=?")
+        .all(l.id, only)
+    : db.prepare("SELECT * FROM marks WHERE lecture=?").all(l.id);
+  const members = roster(l);
   const states = l.checks.map((c) => state(l, c, now));
-  return (only ? students.filter((s) => s.id === only) : students).map((s) => {
+  return (only ? members.filter((s) => s.id === only) : members).map((s) => {
     const cells = states.map((st, i) => {
       const m = marks.find((m) => m.student === s.id && m.n === i + 1);
       if (m && m.state !== "removed") return { state: m.state, at: m.at };
@@ -204,6 +271,8 @@ export function manage(l, action, data, now) {
     if (i > n - 1 && other.start !== null && end > other.start)
       fail("Window overlaps a later check");
   });
+  if (n === 2 && l.midTarget != null)
+    fail("Middle check follows the slide schedule");
   c.start = start;
 }
 function sign(l, payload) {
@@ -235,6 +304,8 @@ export function attempt(db, l, user, code, now) {
     result = "Invalid QR code";
   else if (!students.some((s) => s.id === user))
     result = "Student sign-in required";
+  else if (!roster(l).some((s) => s.id === user))
+    result = "Outside lecture roster";
   else if (state(l, l.checks[n - 1], now) !== "Open")
     result = "Check-in window closed";
   else {
@@ -275,7 +346,7 @@ export function correct(db, l, data, now) {
   const reason = label(data.reason, "a correction reason", 400);
   const n = number(data.n, 1, 3, "check-in");
   if (
-    !students.some((s) => s.id === data.student) ||
+    !roster(l).some((s) => s.id === data.student) ||
     !["reserve", "removed", "review"].includes(data.state)
   )
     fail("Invalid correction");

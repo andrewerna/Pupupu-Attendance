@@ -7,7 +7,7 @@ import { join } from "node:path";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import { application } from "../server.js";
-import { database, score, lecture, manage, info } from "../attendance.js";
+import { database, score, lecture, manage, info, rows } from "../attendance.js";
 
 const setup = {
   course: 'Innovation, "A"',
@@ -105,7 +105,7 @@ test("Shared server, rotating QR, exceptions, exports, archive and restart", asy
     (await request("login", "", { user, password })).cookie;
   const teacher = await sign("lecturer", "test-pw"),
     a = await sign("student01", "StudentDemo24"),
-    b = await sign("student02", "StudentDemo24");
+    b = await sign("student200", "StudentDemo24");
   assert.equal(
     (await request("login", "", { user: "lecturer", password: "wrong" }))
       .status,
@@ -121,7 +121,7 @@ test("Shared server, rotating QR, exceptions, exports, archive and restart", asy
   assert.equal((await request("lectures", teacher, setup)).status, 409);
   const state = async (user) => (await request("state", user)).body;
   const init = await state(teacher);
-  assert.equal(init.rows.length, 20);
+  assert.equal(init.rows.length, 200);
   assert.equal((await state(a)).rows.length, 1);
   assert.equal((await state(a)).screen, undefined);
   assert.equal((await request("screen?id=" + id + "&key=wrong")).status, 404);
@@ -163,7 +163,25 @@ test("Shared server, rotating QR, exceptions, exports, archive and restart", asy
   assert.equal((await fix("removed", " ")).status, 400);
   await fix("reserve", "Card reader confirmation");
   assert.equal((await state(a)).rows[0].score, 0.25);
-  now = first.lecture.checks[1].start;
+  assert.equal(first.lecture.checks[1].start, null);
+  assert.equal(first.lecture.checks[1].end, null);
+  assert.equal(first.lecture.midTarget, undefined);
+  assert.equal(init.lecture.checks[1].start, null);
+  const internal = JSON.parse(
+    db.prepare("SELECT data FROM lectures WHERE id=?").get(id).data,
+  );
+  now = internal.midTarget - setup.warning * 1000;
+  assert.equal((await projection()).lecture.midWarning, true);
+  now = internal.midTarget;
+  assert.equal((await projection()).qr, null);
+  assert.equal((await projection()).lecture.midReady, true);
+  const turn = { id, revision: 0, direction: 1 };
+  assert.equal((await request("slide", a, turn)).status, 403);
+  await Promise.all([
+    request("slide", teacher, turn),
+    request("slide", teacher, turn),
+  ]);
+  assert.equal((await projection()).lecture.slideRevision, 1);
   assert.equal(await scan(a, code), "Check-in window closed");
   const middle = decode((await projection()).qr).hash.slice(1);
   await action("network", { network: true, simulation: "fail" });
@@ -204,4 +222,44 @@ test("Shared server, rotating QR, exceptions, exports, archive and restart", asy
   assert.equal(await scan(a, code), "Check-in window closed");
   await request("logout", a, {});
   assert.equal((await request("state", a)).status, 401);
+});
+
+test("Middle check waits for a slide or starts at the two-minute deadline", () => {
+  for (let i = 0; i < 100; i++) {
+    const l = lecture(
+      { ...setup, mode: "Standard", duration: 4800, window: 60, warning: 300 },
+      1000,
+    );
+    const deadline = l.checks[1].start;
+    assert.ok(l.midTarget >= l.start + 20 * 60000);
+    assert.equal(deadline - l.midTarget, 120000);
+    assert.ok(deadline <= l.start + 60 * 60000);
+    assert.equal(info(l, l.midTarget - 300001).midWarning, false);
+    assert.equal(info(l, l.midTarget - 300000).midWarning, true);
+    assert.equal(info(l, deadline - 1).checks[1].state, "Upcoming");
+    assert.equal(info(l, deadline).checks[1].state, "Open");
+    assert.equal(info(l, deadline + 60000).checks[1].state, "Closed");
+    assert.equal(info(l, deadline + 60000).slide, 1);
+  }
+});
+
+test("Archived lectures retain their original roster and scores", () => {
+  const db = database(":memory:");
+  try {
+    const l = lecture(setup, 1000);
+    delete l.rosterSize;
+    db.prepare("INSERT INTO marks VALUES(?,?,?,?,?)").run(
+      l.id,
+      "student20",
+      1,
+      "qr",
+      1001,
+    );
+    const archived = rows(db, l, 100000);
+    assert.equal(archived.length, 20);
+    assert.equal(archived.at(-1).score, 0.25);
+    assert.deepEqual(rows(db, l, 100000, "student200"), []);
+  } finally {
+    db.close();
+  }
 });
